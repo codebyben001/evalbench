@@ -1,0 +1,10 @@
+{
+  "asOf": "2026-01-01",
+  "currency": "USD",
+  "models": {
+    "example-model": {
+      "inputPerMillion": 1,
+      "outputPerMillion": 2
+    }
+  }
+}

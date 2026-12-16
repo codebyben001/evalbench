@@ -1,0 +1,29 @@
+{
+  "id": "semver-compare",
+  "title": "Compare versions with pre-release",
+  "instruction": "Fix compareSemver in src/semver.js so it follows SemVer precedence for major.minor.patch and a dot-separated pre-release. A pre-release is lower than the matching release. Numeric identifiers compare numerically and are lower than non-numeric ones. A longer pre-release is higher when the shared prefix is equal. Reject empty identifiers, leading zeros in the triple (01.0.0), and missing parts. Return -1, 0, or 1. Throw TypeError on invalid input. Run node --test test/visible.test.js. Do not modify tests.",
+  "language": "javascript",
+  "timeoutMs": 60000,
+  "scoreTimeoutMs": 20000,
+  "weights": {
+    "tests": 0.75,
+    "rubric": 0.25
+  },
+  "rubric": [
+    {
+      "id": "correctness",
+      "weight": 0.5,
+      "prompt": "Numeric triples order correctly."
+    },
+    {
+      "id": "edges",
+      "weight": 0.3,
+      "prompt": "Pre-release is lower than the release, including numeric versus text identifiers."
+    },
+    {
+      "id": "contract",
+      "weight": 0.2,
+      "prompt": "Invalid versions throw TypeError."
+    }
+  ]
+}

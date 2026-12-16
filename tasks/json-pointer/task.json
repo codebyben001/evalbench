@@ -1,0 +1,29 @@
+{
+  "id": "json-pointer",
+  "title": "Resolve a JSON pointer",
+  "instruction": "Fix getPointer in src/pointer.js for RFC 6901. An empty pointer returns the document. Otherwise the pointer must start with /. Unescape ~1 to / and ~0 to ~, in that order. Array indexes reject leading zeros and \"-\". Missing values return undefined. A pointer that does not start with / throws TypeError, except the empty pointer. Run node --test test/visible.test.js. Do not modify tests.",
+  "language": "javascript",
+  "timeoutMs": 60000,
+  "scoreTimeoutMs": 20000,
+  "weights": {
+    "tests": 0.75,
+    "rubric": 0.25
+  },
+  "rubric": [
+    {
+      "id": "correctness",
+      "weight": 0.5,
+      "prompt": "Ordinary object and array paths resolve."
+    },
+    {
+      "id": "edges",
+      "weight": 0.3,
+      "prompt": "~0 and ~1 unescape in the RFC order, including ~01."
+    },
+    {
+      "id": "contract",
+      "weight": 0.2,
+      "prompt": "The empty pointer returns the document and a bad pointer throws."
+    }
+  ]
+}

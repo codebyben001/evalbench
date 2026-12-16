@@ -1,0 +1,29 @@
+{
+  "id": "interval-overlap",
+  "title": "Half-open interval overlap",
+  "instruction": "Fix overlaps in src/interval.js. Intervals are half-open [start, end). They overlap when each starts before the other ends. Touching endpoints do not overlap. Throw RangeError when start or end is not finite or start >= end. Run node --test test/visible.test.js. Do not modify tests.",
+  "language": "javascript",
+  "timeoutMs": 60000,
+  "scoreTimeoutMs": 20000,
+  "weights": {
+    "tests": 0.75,
+    "rubric": 0.25
+  },
+  "rubric": [
+    {
+      "id": "correctness",
+      "weight": 0.5,
+      "prompt": "Overlapping and nested intervals return true."
+    },
+    {
+      "id": "edges",
+      "weight": 0.3,
+      "prompt": "Touching endpoints return false."
+    },
+    {
+      "id": "contract",
+      "weight": 0.2,
+      "prompt": "Invalid intervals throw RangeError."
+    }
+  ]
+}

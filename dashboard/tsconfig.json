@@ -1,0 +1,15 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["@cloudflare/workers-types", "./worker-configuration.d.ts"],
+    "lib": ["ES2022"],
+    "noEmit": true
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.d.ts",
+    "test/**/*.ts",
+    "worker-configuration.d.ts",
+    "../node_modules/@cloudflare/vitest-plugin/types/cloudflare-test.d.ts"
+  ]
+}

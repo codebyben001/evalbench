@@ -1,0 +1,29 @@
+{
+  "id": "retry-backoff",
+  "title": "Retry with backoff and a stop condition",
+  "instruction": "Fix retry in src/retry.js. Call fn({ attempt }) starting at 0. Try at most options.attempts times (default 3). After a failure, if another attempt remains and options.shouldRetry(error, attempt) is not false, sleep for options.baseMs * 2 ** attempt (default baseMs 100) using options.sleep, then continue. The default shouldRetry retries. Do not sleep after the final failure or when shouldRetry returns false. Default sleep may use a timer; tests pass their own sleep. Run node --test test/visible.test.js. Do not modify tests.",
+  "language": "javascript",
+  "timeoutMs": 60000,
+  "scoreTimeoutMs": 20000,
+  "weights": {
+    "tests": 0.75,
+    "rubric": 0.25
+  },
+  "rubric": [
+    {
+      "id": "correctness",
+      "weight": 0.5,
+      "prompt": "Backoff delays double from baseMs and the function eventually returns."
+    },
+    {
+      "id": "edges",
+      "weight": 0.3,
+      "prompt": "shouldRetry false and a single attempt do not sleep."
+    },
+    {
+      "id": "contract",
+      "weight": 0.2,
+      "prompt": "The attempt index passed to fn starts at 0 and counts failures."
+    }
+  ]
+}

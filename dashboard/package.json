@@ -1,0 +1,19 @@
+{
+  "name": "@evalbench/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "types": "wrangler types --include-runtime false",
+    "db:migrate": "wrangler d1 migrations apply evalbench --local",
+    "check": "wrangler deploy --dry-run"
+  },
+  "dependencies": {
+    "@evalbench/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261214.1",
+    "wrangler": "4.175.0"
+  }
+}

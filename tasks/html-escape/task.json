@@ -1,0 +1,29 @@
+{
+  "id": "html-escape",
+  "title": "Escape HTML text",
+  "instruction": "Fix escapeHtml in src/escape.js so one pass escapes & < > \" and '. Use &amp; &lt; &gt; &quot; and &#39;. Ampersands already in the input are escaped too, and a less-than sign must become &lt; rather than &amp;lt;. Run node --test test/visible.test.js. Do not modify tests.",
+  "language": "javascript",
+  "timeoutMs": 60000,
+  "scoreTimeoutMs": 20000,
+  "weights": {
+    "tests": 0.75,
+    "rubric": 0.25
+  },
+  "rubric": [
+    {
+      "id": "correctness",
+      "weight": 0.5,
+      "prompt": "The five characters are escaped."
+    },
+    {
+      "id": "edges",
+      "weight": 0.3,
+      "prompt": "Ampersand is escaped in the same pass as the brackets."
+    },
+    {
+      "id": "contract",
+      "weight": 0.2,
+      "prompt": "A string with no special characters is unchanged."
+    }
+  ]
+}

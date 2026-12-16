@@ -1,0 +1,29 @@
+{
+  "id": "stable-dedupe",
+  "title": "Dedupe without reordering",
+  "instruction": "Fix dedupeBy in src/dedupe.js. Keep the first item for each key and preserve the order of those first occurrences. Do not sort. Throw TypeError if key is not a function. Run node --test test/visible.test.js. Do not modify tests.",
+  "language": "javascript",
+  "timeoutMs": 60000,
+  "scoreTimeoutMs": 20000,
+  "weights": {
+    "tests": 0.75,
+    "rubric": 0.25
+  },
+  "rubric": [
+    {
+      "id": "correctness",
+      "weight": 0.5,
+      "prompt": "Duplicate keys collapse to one item."
+    },
+    {
+      "id": "edges",
+      "weight": 0.3,
+      "prompt": "The first value wins and original order is kept."
+    },
+    {
+      "id": "contract",
+      "weight": 0.2,
+      "prompt": "A non-function key throws TypeError."
+    }
+  ]
+}

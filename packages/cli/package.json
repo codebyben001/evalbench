@@ -1,0 +1,13 @@
+{
+  "name": "@evalbench/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "evalbench": "./src/main.ts"
+  },
+  "dependencies": {
+    "@evalbench/core": "workspace:*",
+    "@evalbench/runner": "workspace:*"
+  }
+}

@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+pnpm-lock.yaml
+.wrangler
+dashboard/worker-configuration.d.ts
+dashboard/.wrangler-deploy.jsonc
+samples
+dashboard/migrations/0002_sample.sql

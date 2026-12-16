@@ -1,0 +1,29 @@
+{
+  "id": "paginate",
+  "title": "Fix 1-indexed pagination",
+  "instruction": "paginate in src/paginate.js is 1-indexed. page 1 is the first page. Return { items, page, pageSize, total, totalPages }. totalPages is 0 for an empty list. A page past the end returns an empty items array and the real totalPages. Throw RangeError when page or pageSize is not a positive integer. Run node --test test/visible.test.js. Do not modify tests. Hidden tests are applied after you finish.",
+  "language": "javascript",
+  "timeoutMs": 60000,
+  "scoreTimeoutMs": 20000,
+  "weights": {
+    "tests": 0.75,
+    "rubric": 0.25
+  },
+  "rubric": [
+    {
+      "id": "correctness",
+      "weight": 0.5,
+      "prompt": "Page 1 returns the first slice, not a later one."
+    },
+    {
+      "id": "edges",
+      "weight": 0.3,
+      "prompt": "Partial last pages, empty input, and out-of-range pages are handled."
+    },
+    {
+      "id": "contract",
+      "weight": 0.2,
+      "prompt": "Invalid page and pageSize throw RangeError."
+    }
+  ]
+}

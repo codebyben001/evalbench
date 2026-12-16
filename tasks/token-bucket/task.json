@@ -1,0 +1,29 @@
+{
+  "id": "token-bucket",
+  "title": "Cap a token bucket refill",
+  "instruction": "Fix createBucket in src/bucket.js. tryTake(cost = 1) refills by elapsed milliseconds using refillPerSecond, caps tokens at capacity, then spends cost. now() returns milliseconds and may move only within a test. A backwards clock must not mint tokens. cost greater than capacity returns false. Throw RangeError for a non-positive finite capacity, a negative refill, or a non-positive cost. Run node --test test/visible.test.js. Do not modify tests.",
+  "language": "javascript",
+  "timeoutMs": 60000,
+  "scoreTimeoutMs": 20000,
+  "weights": {
+    "tests": 0.75,
+    "rubric": 0.25
+  },
+  "rubric": [
+    {
+      "id": "correctness",
+      "weight": 0.5,
+      "prompt": "A full bucket can spend tokens."
+    },
+    {
+      "id": "edges",
+      "weight": 0.3,
+      "prompt": "Refill uses fractional seconds and never exceeds capacity."
+    },
+    {
+      "id": "contract",
+      "weight": 0.2,
+      "prompt": "Invalid capacity, refill, and cost throw RangeError."
+    }
+  ]
+}

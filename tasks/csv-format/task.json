@@ -1,0 +1,29 @@
+{
+  "id": "csv-format",
+  "title": "Escape CSV fields",
+  "instruction": "Fix formatCsv in src/csv.js. Join fields with commas and rows with \\r\\n. null and undefined become empty fields. A field containing a comma, double quote, CR, or LF is wrapped in double quotes, and each inner double quote is doubled. Leave other fields unquoted. This is RFC 4180 escaping, not formula-injection protection. Run node --test test/visible.test.js. Do not modify tests.",
+  "language": "javascript",
+  "timeoutMs": 60000,
+  "scoreTimeoutMs": 20000,
+  "weights": {
+    "tests": 0.75,
+    "rubric": 0.25
+  },
+  "rubric": [
+    {
+      "id": "correctness",
+      "weight": 0.5,
+      "prompt": "Commas, quotes, and line breaks are quoted."
+    },
+    {
+      "id": "edges",
+      "weight": 0.3,
+      "prompt": "Quotes inside a quoted field are doubled."
+    },
+    {
+      "id": "contract",
+      "weight": 0.2,
+      "prompt": "Plain fields and null stay unquoted and rows use CRLF."
+    }
+  ]
+}

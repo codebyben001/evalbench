@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.wrangler/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+dashboard/.d1-database-id
+dashboard/.wrangler-deploy.jsonc
+dashboard/.d1-create.out
+.DS_Store
+*.log

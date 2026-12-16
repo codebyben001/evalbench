@@ -1,0 +1,29 @@
+{
+  "id": "parse-duration",
+  "title": "Parse a compact duration",
+  "instruction": "Implement parseDuration in src/duration.js. It accepts a non-empty string of one or more parts like 2d, 1h, 30m, 15s, 500ms, summed together. Units: d=86400000, h=3600000, m=60000, s=1000, ms=1. Repeated units add. Reject anything else, including empty input, leading units, and a single number above 10000000. Throw TypeError for syntax and RangeError when a number or the total is out of range. The total must be a safe integer. Run node --test test/visible.test.js. Do not modify tests.",
+  "language": "javascript",
+  "timeoutMs": 60000,
+  "scoreTimeoutMs": 20000,
+  "weights": {
+    "tests": 0.75,
+    "rubric": 0.25
+  },
+  "rubric": [
+    {
+      "id": "correctness",
+      "weight": 0.5,
+      "prompt": "A mixed duration such as 1h30m sums the right millisecond total."
+    },
+    {
+      "id": "edges",
+      "weight": 0.3,
+      "prompt": "ms is not parsed as minutes, and garbage is rejected."
+    },
+    {
+      "id": "contract",
+      "weight": 0.2,
+      "prompt": "Huge components and unsafe totals throw."
+    }
+  ]
+}

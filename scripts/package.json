@@ -1,0 +1,10 @@
+{
+  "name": "@evalbench/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@evalbench/core": "workspace:*",
+    "@evalbench/runner": "workspace:*"
+  }
+}

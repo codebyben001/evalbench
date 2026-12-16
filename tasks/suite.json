@@ -1,0 +1,16 @@
+{
+  "id": "builtin",
+  "title": "Builtin coding tasks",
+  "tasks": [
+    "paginate",
+    "parse-duration",
+    "retry-backoff",
+    "csv-format",
+    "semver-compare",
+    "stable-dedupe",
+    "json-pointer",
+    "token-bucket",
+    "html-escape",
+    "interval-overlap"
+  ]
+}

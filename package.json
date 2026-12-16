@@ -1,0 +1,42 @@
+{
+  "name": "evalbench",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Evaluation harness for coding agents: declarative tasks, sandboxed runs, scoring, and a results dashboard.",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/benslamahassen/evalbench"
+  },
+  "scripts": {
+    "evalbench": "tsx packages/cli/src/main.ts",
+    "sample": "tsx scripts/generate-sample.ts",
+    "typecheck": "tsc -p packages/core/tsconfig.json --pretty false && tsc -p packages/runner/tsconfig.json --pretty false && tsc -p packages/cli/tsconfig.json --pretty false && tsc -p scripts/tsconfig.json --pretty false && tsc -p tsconfig.json --pretty false && tsc -p dashboard/tsconfig.json --pretty false",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run --config vitest.config.ts && vitest run --config vitest.dashboard.config.ts",
+    "test:coverage": "vitest run --config vitest.config.ts --coverage",
+    "check:ids": "node scripts/check-no-hardcoded-ids.mjs",
+    "db:setup": "bash scripts/setup-d1.sh",
+    "dev:dashboard": "pnpm --dir dashboard dev"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.12.1",
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.19.3",
+    "@vitest/coverage-v8": "4.1.2",
+    "eslint": "10.17.0",
+    "eslint-config-prettier": "10.2.0",
+    "prettier": "3.10.3",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "4.1.2"
+  }
+}

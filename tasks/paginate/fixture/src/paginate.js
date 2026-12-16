@@ -1,0 +1,10 @@
+export function paginate(items, page, pageSize) {
+  if (!Number.isInteger(page) || page < 1) throw new RangeError("page must be a positive integer");
+  if (!Number.isInteger(pageSize) || pageSize < 1) {
+    throw new RangeError("pageSize must be a positive integer");
+  }
+  const total = items.length;
+  const totalPages = total === 0 ? 0 : Math.ceil(total / pageSize);
+  const start = page * pageSize;
+  return { items: items.slice(start, start + pageSize), page, pageSize, total, totalPages };
+}
