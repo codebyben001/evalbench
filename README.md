@@ -39,6 +39,21 @@ Passed -> Failed semver-compare
 regressions 2
 ```
 
+The two scripted regressions are expected. The command also checks every task ID and
+outcome against the committed mock JSONL samples, even if the regression list is
+unchanged. For example, removing a passing task from both runs now exits with
+status 1 and names the missing task on stderr.
+
+To save the per-task evidence locally, run:
+
+```bash
+pnpm --silent fixture --evidence > fixture-evidence.json
+```
+
+A completed comparison writes JSON with status `match` (exit 0) or `drift` (exit 1).
+Inspect `runs.baseline` and `runs.candidate` for expected and observed outcomes.
+A match means the mock behaved as scripted. It does not certify a candidate for release.
+
 ## Scope
 
 In scope: declarative JavaScript tasks, adapters for a mock agent, OpenAI-compatible chat, Anthropic Messages, and a CLI argv runner, a Docker sandbox, scoring, JSONL, and the Workers dashboard. The committed sample is the two mock / scripted runs above. Hidden tests stay out of the agent workspace until grading.
