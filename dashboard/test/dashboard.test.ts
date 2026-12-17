@@ -14,6 +14,13 @@ const INCOMPLETE = "22222222-2222-4222-8222-222222222222";
 
 type Migration = { name: string; queries: string[] };
 
+function basic(user: string, password: string): string {
+  const bytes = new TextEncoder().encode(`${user}:${password}`);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return `Basic ${btoa(binary)}`;
+}
+
 function bindings(): Env & { TEST_MIGRATIONS: Migration[] } {
   return env as unknown as Env & { TEST_MIGRATIONS: Migration[] };
 }
@@ -203,6 +210,16 @@ describe("seeded dashboard", () => {
     expect(html).toContain("<td>Failed</td>");
     expect(html).toContain("Regressions</span><b>2</b>");
     expect(html).toMatch(new RegExp(`value="${REFERENCE}"\\s+selected`));
+    const seededOnly = await SELF.fetch(
+      `https://evalbench.test/compare?base=${REFERENCE}&candidate=${INCOMPLETE}`,
+    );
+    expect(seededOnly.status).toBe(200);
+    const seededHtml = await seededOnly.text();
+    expect(seededHtml).toContain('<th scope="row">json-pointer</th>');
+    expect(seededHtml).toContain('<th scope="row">semver-compare</th>');
+    expect(seededHtml).toContain("<td>Passed</td>");
+    expect(seededHtml).toContain("<td>Failed</td>");
+    expect(seededHtml).toContain("Passed -&gt; Failed");
     const plain = await SELF.fetch("https://evalbench.test/compare");
     const plainHtml = await plain.text();
     expect(plainHtml).toContain("Passed -&gt; Failed");
@@ -215,6 +232,74 @@ describe("seeded dashboard", () => {
     const page = await SELF.fetch("https://evalbench.test/tasks/bad_id");
     expect(page.status).toBe(400);
     expect(page.headers.get("content-type")).toContain("text/html");
+  });
+});
+
+describe("preview gate", () => {
+  const password = "preview-secret";
+  const compareUrl = `https://evalbench.test/compare?base=${REFERENCE}&candidate=${INCOMPLETE}`;
+
+  function gated(): Env {
+    return { ...bindings(), PREVIEW_PASSWORD: password };
+  }
+
+  it("requires Basic auth as preview and hides the worker from indexing", async () => {
+    const env = gated();
+    const missing = await handle(new Request(compareUrl), env);
+    expect(missing.status).toBe(401);
+    expect(missing.headers.get("www-authenticate")).toBe('Basic realm="preview", charset="UTF-8"');
+    expect(missing.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await missing.text()).toBe("Authentication required");
+
+    const wrongPassword = await handle(
+      new Request(compareUrl, { headers: { authorization: basic("preview", "nope") } }),
+      env,
+    );
+    expect(wrongPassword.status).toBe(401);
+    expect(wrongPassword.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+
+    const wrongUser = await handle(
+      new Request(compareUrl, { headers: { authorization: basic("visitor", password) } }),
+      env,
+    );
+    expect(wrongUser.status).toBe(401);
+
+    const bearer = await handle(
+      new Request("https://evalbench.test/api/runs", {
+        method: "POST",
+        headers: { authorization: "Bearer test-upload-token" },
+      }),
+      env,
+    );
+    expect(bearer.status).toBe(401);
+
+    const favicon = await handle(new Request("https://evalbench.test/favicon.svg"), env);
+    expect(favicon.status).toBe(401);
+    expect(favicon.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+
+    const allowed = await handle(
+      new Request(compareUrl, { headers: { authorization: basic("preview", password) } }),
+      env,
+    );
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(allowed.headers.get("x-content-type-options")).toBe("nosniff");
+    const html = await allowed.text();
+    expect(html).toContain('<th scope="row">json-pointer</th>');
+    expect(html).toContain('<th scope="row">semver-compare</th>');
+    expect(html).toContain("Passed -&gt; Failed");
+    expect(html).toContain("<td>Passed</td>");
+    expect(html).toContain("<td>Failed</td>");
+  });
+
+  it("stays open when the preview secret is unset", async () => {
+    const response = await handle(new Request(compareUrl), bindings());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-robots-tag")).toBeNull();
+    expect(response.headers.get("www-authenticate")).toBeNull();
+    const empty = await handle(new Request(compareUrl), { ...bindings(), PREVIEW_PASSWORD: "" });
+    expect(empty.status).toBe(200);
+    expect(empty.headers.get("x-robots-tag")).toBeNull();
   });
 });
 

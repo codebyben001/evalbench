@@ -34,6 +34,39 @@ import {
 const TASK_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function previewEnabled(env: Env): boolean {
+  return typeof env.PREVIEW_PASSWORD === "string" && env.PREVIEW_PASSWORD.length > 0;
+}
+
+function decodeBasic(header: string): { user: string; pass: string } | null {
+  if (header.length === 0 || header.length > 2048) return null;
+  const match = /^Basic ([A-Za-z0-9+/]+=*)$/.exec(header);
+  if (!match?.[1]) return null;
+  try {
+    const bytes = Uint8Array.from(atob(match[1]), (char) => char.charCodeAt(0));
+    const decoded = new TextDecoder().decode(bytes);
+    const split = decoded.indexOf(":");
+    if (split < 0) return null;
+    return { user: decoded.slice(0, split), pass: decoded.slice(split + 1) };
+  } catch {
+    return null;
+  }
+}
+
+async function previewAllowed(request: Request, password: string): Promise<boolean> {
+  const parsed = decodeBasic(request.headers.get("authorization") ?? "");
+  const [userOk, passOk] = await Promise.all([
+    tokensMatch(parsed?.user ?? "", "preview"),
+    tokensMatch(parsed?.pass ?? "", password),
+  ]);
+  return userOk && passOk;
+}
+
+function withPreview(response: Response, env: Env): Response {
+  if (previewEnabled(env)) response.headers.set("x-robots-tag", "noindex, nofollow");
+  return response;
+}
+
 function securityHeaders(contentType: string): Headers {
   const headers = new Headers({
     "content-type": contentType,
@@ -133,6 +166,18 @@ async function limited(request: Request, env: Env, write: boolean): Promise<Resp
 }
 
 export async function handle(request: Request, env: Env): Promise<Response> {
+  if (previewEnabled(env)) {
+    const allowed = await previewAllowed(request, env.PREVIEW_PASSWORD ?? "");
+    if (!allowed) {
+      const headers = securityHeaders("text/plain; charset=utf-8");
+      headers.set("www-authenticate", 'Basic realm="preview", charset="UTF-8"');
+      return withPreview(new Response("Authentication required", { status: 401, headers }), env);
+    }
+  }
+  return withPreview(await dispatch(request, env), env);
+}
+
+async function dispatch(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   if (request.method === "GET" && path === "/favicon.svg") {

@@ -148,7 +148,7 @@ Server-rendered HTML, no client JavaScript. The overview leads with the scripted
 - The local sandbox is opt-in and prints a warning. Docker is the default isolation: no network, 512 MB, one CPU, 128 processes, all capabilities dropped, read-only root, a tmpfs on `/tmp`, and the workspace mounted for the host user.
 - No bundled model prices. A wrong price is worse than a null cost.
 - The sample is produced by `pnpm sample` and committed as JSONL plus a D1 migration. The dashboard does not write on GET.
-- The D1 id in git is the nil UUID. `scripts/setup-d1.sh` writes the real id into an untracked deploy config.
+- The production `database_id` in git is the nil UUID. `scripts/setup-d1.sh` writes the real id into an untracked deploy config. The `preview` environment pins the existing `evalbench` database.
 
 ## Deploy
 
@@ -165,6 +165,26 @@ pnpm --dir dashboard exec wrangler secret put UPLOAD_TOKEN
 Until that secret exists, uploads return 503 and the seeded sample still renders.
 
 Resources: Worker `evalbench`, D1 database `evalbench`, rate-limit namespaces `1001` (reads, 120 per 60 seconds) and `1002` (uploads, 15 per 60 seconds). The platform limits are approximate and per location. The D1 counters are 30 uploads per address per hour and 120 globally, both configurable as Worker vars.
+
+## Preview
+
+The Wrangler environment `preview` publishes Worker `evalbench-preview` on `workers.dev`. It has no route and no custom domain. Its `DB` binding is the existing D1 database `evalbench` (`071e8735-bec3-4177-ba18-1a698db64220`).
+
+Seed that database with the scripted sample. The migration is idempotent (`INSERT OR IGNORE`), and Wrangler applies each migration once:
+
+```bash
+pnpm --dir dashboard exec wrangler d1 migrations apply evalbench --remote --env preview
+```
+
+After that seed, and with no other runs stored, the comparison view is `/compare?base=11111111-1111-4111-8111-111111111111&candidate=22222222-2222-4222-8222-222222222222`.
+
+Check the bundle without deploying:
+
+```bash
+pnpm --dir dashboard exec wrangler deploy --dry-run --env preview
+```
+
+When the secret `PREVIEW_PASSWORD` is set, every request requires HTTP Basic Auth as user `preview`. The password is compared in constant time. Responses then send `X-Robots-Tag: noindex, nofollow`. Set the secret with `pnpm --dir dashboard exec wrangler secret put PREVIEW_PASSWORD --env preview`. When the secret is unset, the gate is off. While it is on, the `Authorization` header is the Basic credential, so a bearer upload cannot share that request.
 
 ## License
 

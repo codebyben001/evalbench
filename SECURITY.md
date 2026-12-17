@@ -10,7 +10,9 @@ Open a GitHub issue on [benslamahassen/evalbench](https://github.com/benslamahas
 
 `POST /api/runs` requires a bearer token equal to the Worker secret `UPLOAD_TOKEN`. The comparison hashes both sides and uses a constant-time compare when the runtime has one. The token is read from `EVALBENCH_UPLOAD_TOKEN`. The CLI rejects `--token` so the secret is less likely to land in a shell history.
 
-The token authenticates the sender. It does not prove that a model produced the run. The dashboard says that on every uploaded run that is not itself a mock agent. Anyone with the token can store JSON that passes the schema, including a run whose `agent` is `openai` and whose patch was written by hand. Treat uploaded rows as submissions, not as certified measurements.
+The token authenticates the sender. It does not prove that a model produced the run. The dashboard says that on every uploaded run that is not itself a mock agent. If `PREVIEW_PASSWORD` is set, every request must first pass HTTP Basic Auth as user `preview`. Both the user and the password are hashed and compared in constant time. Failure returns 401 with `WWW-Authenticate: Basic`. While the gate is on, every response includes `X-Robots-Tag: noindex, nofollow`. The `Authorization` header carries that Basic credential, so a bearer upload token cannot be sent on the same request.
+
+Anyone with the token can store JSON that passes the schema, including a run whose `agent` is `openai` and whose patch was written by hand. Treat uploaded rows as submissions, not as certified measurements.
 
 Reads are public on purpose. Do not upload a patch you would not show to every visitor. Patches, case errors, and uploader notes are rendered as text, escaped, but they are still published. The body cap is 1_000_000 bytes. There is no delete API yet. A leaked token should be rotated with `wrangler secret put UPLOAD_TOKEN`, and the rows it wrote stay until the database is edited out of band.
 
@@ -34,7 +36,7 @@ Responses send `content-security-policy: default-src 'none'`, `x-content-type-op
 
 The address for rate limits is `CF-Connecting-IP` when it looks like an IP, otherwise the single bucket `unknown`. `X-Forwarded-For` is not trusted. The Workers rate-limit bindings (120 reads per minute, 15 uploads per minute) are approximate and enforced per location, so they are not a global ceiling. Uploads also increment D1 counters: 30 per address per hour and 120 globally by default. Those counters are strict for a single database and can be raced by concurrent requests only up to the atomic increment. A flood of distinct addresses can still spend the global budget. A Durable Object would be a stricter global limit; it is not what is deployed.
 
-The request log records method, path, and status. It does not record the bearer token or the body.
+The request log records method, path, and status. It does not record the bearer token, the preview password, or the body.
 
 The nil UUID in `wrangler.jsonc` is intentional. A real database id in git would couple the public repo to one account. CI fails if a non-nil id is committed.
 
