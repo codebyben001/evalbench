@@ -1,29 +1,111 @@
 import {
+  GRADING_NOTICE,
   MOCK_AGENT_NOTICE,
+  NO_LIVE_MODEL,
+  PASSED_TO_FAILED,
+  SAMPLE_BASELINE_ID,
+  SAMPLE_CANDIDATE_ID,
   SAMPLE_NOTICE,
   UPLOAD_NOTICE,
   collectionHonesty,
   type LeaderboardGroup,
   type RunComparison,
+  type TaskDelta,
 } from "@evalbench/core";
 import { diffSize, duration, money, percent, when } from "./format.js";
 import { html, page, raw, type Html } from "./html.js";
 import type { ResultRecord, RunRecord } from "./store.js";
 
 function badges(run: { is_mock: number; is_sample: number }): Html {
-  return html`${run.is_sample ? html`<span class="badge sample">sample</span>` : ""}${
-    run.is_mock
-      ? html`<span class="badge mock">mock agent</span>`
-      : html`<span class="badge">uploaded</span>`
+  if (!run.is_mock && !run.is_sample) return html`<span class="badge">uploaded</span>`;
+  return html`${run.is_mock ? html`<span class="badge mock">mock</span>` : ""}${
+    run.is_sample ? html`<span class="badge sample">scripted</span>` : ""
   }`;
+}
+
+function harnessNote(scripted: boolean): Html {
+  return html`<div class="banner">
+    ${scripted ? html`<p>${NO_LIVE_MODEL}</p>` : ""}
+    <p>${GRADING_NOTICE}</p>
+  </div>`;
 }
 
 function notices(run: { is_mock: number; is_sample: number; uploader_note: string | null }): Html {
   return html`<div class="banner">
+    ${run.is_mock || run.is_sample ? html`<p>${NO_LIVE_MODEL}</p>` : ""}
     ${run.is_mock ? html`<p>${MOCK_AGENT_NOTICE}</p>` : html`<p>${UPLOAD_NOTICE}</p>`}
     ${run.is_sample ? html`<p>${SAMPLE_NOTICE}</p>` : ""}
+    <p>${GRADING_NOTICE}</p>
     ${run.uploader_note ? html`<p class="note">Uploader note: ${run.uploader_note}</p>` : ""}
   </div>`;
+}
+
+function statusText(passed: boolean): string {
+  return passed ? "Passed" : "Failed";
+}
+
+function changeText(row: TaskDelta): string {
+  if (row.passRegressed) return PASSED_TO_FAILED;
+  if (row.passFixed) return "Failed -> Passed";
+  return row.base.passed ? "Passed -> Passed" : "Failed -> Failed";
+}
+
+function caseRows(rows: TaskDelta[]): Html {
+  if (rows.length === 0) {
+    return html`<tr>
+      <td colspan="4">No case went from Passed to Failed.</td>
+    </tr>`;
+  }
+  return html`${rows.map(
+    (row) =>
+      html`<tr>
+        <th scope="row">${row.taskId}</th>
+        <td>${statusText(row.base.passed)}</td>
+        <td>${statusText(row.candidate.passed)}</td>
+        <td>${changeText(row)}</td>
+      </tr>`,
+  )}`;
+}
+
+function caseTable(caption: string, rows: TaskDelta[]): Html {
+  return html`<div class="table-wrap">
+    <table>
+      <caption>
+        ${caption}
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Case</th>
+          <th scope="col">Baseline</th>
+          <th scope="col">Candidate</th>
+          <th scope="col">Change</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${caseRows(rows)}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+const sampleComparePath = `/compare?base=${SAMPLE_BASELINE_ID}&candidate=${SAMPLE_CANDIDATE_ID}`;
+
+function sampleLead(comparison: RunComparison | null): Html {
+  const regressed = comparison?.shared.filter((row) => row.passRegressed) ?? [];
+  return html`<h1>Sample comparison</h1>
+    <p class="lede">${NO_LIVE_MODEL}</p>
+    <p>
+      Baseline <span class="mono">${SAMPLE_BASELINE_ID}</span> (mock / scripted, reference) against
+      candidate <span class="mono">${SAMPLE_CANDIDATE_ID}</span> (mock / scripted, incomplete) on
+      the same fixtures.
+    </p>
+    ${harnessNote(true)}
+    ${
+      comparison
+        ? caseTable("Cases that went from Passed to Failed.", regressed)
+        : html`<p class="note">The scripted sample runs are not both stored.</p>`
+    }
+    <p><a href="${sampleComparePath}">Comparison view</a></p>`;
 }
 
 function runRow(run: RunRecord): Html {
@@ -59,17 +141,12 @@ export function overviewPage(input: {
   storedRuns: number;
   mockRuns: number;
   attempts: number;
+  comparison: RunComparison | null;
 }): string {
   const uploaded = input.storedRuns - input.mockRuns;
   const banner = collectionHonesty({ storedRuns: input.storedRuns, mockRuns: input.mockRuns });
   const body = html`
-    <h1>Evaluate coding agents without pretending.</h1>
-    <p class="lede">
-      Tasks declare a fixture, an instruction, hidden tests, and a rubric. A runner executes an
-      agent in a sandbox and stores pass rate, diff size, tokens, cost, latency, and an optional
-      judge. This board shows only runs that were stored here.
-    </p>
-    ${banner ? html`<div class="banner">${banner}</div>` : ""}
+    ${sampleLead(input.comparison)} ${banner ? html`<div class="banner">${banner}</div>` : ""}
     ${
       input.storedRuns === 0
         ? html`<p class="note">
@@ -108,6 +185,7 @@ export function overviewPage(input: {
 export function runsPage(runs: RunRecord[], banner: string | null): string {
   const body = html`
     <h1>Runs</h1>
+    ${harnessNote(runs.length > 0 && runs.every((run) => run.is_mock === 1))}
     ${banner ? html`<div class="banner">${banner}</div>` : ""}
     ${
       runs.length === 0
@@ -175,7 +253,7 @@ function resultRow(result: ResultRecord): Html {
       <a href="/tasks/${result.task_id}">${result.task_id}</a>
       <div>${result.task_title}</div>
     </td>
-    <td class="${result.passed ? "pass" : "fail"}">${result.passed ? "pass" : "fail"}</td>
+    <td>${result.passed ? "Passed" : "Failed"}</td>
     <td class="num">${result.tests_passed}/${result.tests_total}</td>
     <td class="num">
       ${percent(result.composite)}
@@ -252,6 +330,7 @@ export function taskPage(taskId: string, rows: (ResultRecord & RunRecord)[]): st
   const passed = rows.filter((row) => row.passed === 1).length;
   const body = html`
     <h1>${rows[0]?.task_title ?? taskId}</h1>
+    ${harnessNote(rows.length > 0 && rows.every((row) => row.is_mock === 1))}
     <p class="lede">
       <span class="mono">${taskId}</span> · ${passed}/${rows.length} stored attempts passed. That
       fraction is only the attempts in this database.
@@ -282,9 +361,7 @@ export function taskPage(taskId: string, rows: (ResultRecord & RunRecord)[]): st
                       <td>
                         ${row.agent}${row.variant ? html`<div class="note">${row.variant}</div>` : ""}
                       </td>
-                      <td class="${row.passed ? "pass" : "fail"}">
-                        ${row.passed ? "pass" : "fail"}
-                      </td>
+                      <td>${row.passed ? "Passed" : "Failed"}</td>
                       <td class="num">${row.tests_passed}/${row.tests_total}</td>
                       <td class="num">${percent(row.composite)}</td>
                     </tr>`,
@@ -353,7 +430,8 @@ export function leaderboardPage(input: {
     </p>
     ${input.banner ? html`<div class="banner">${input.banner}</div>` : ""}
     ${input.truncated ? html`<p class="note">Showing the latest 5000 attempts.</p>` : ""}
-    ${groupTable("Uploaded runs", input.uploaded)} ${groupTable("Mock agent fixtures", input.mock)}
+    ${harnessNote(input.mock.length > 0 && input.uploaded.length === 0)}
+    ${groupTable("Uploaded runs", input.uploaded)} ${groupTable("mock / scripted", input.mock)}
   `;
   return page({ title: "Leaderboard", active: "/leaderboard", body });
 }
@@ -366,17 +444,62 @@ export function comparePage(input: {
 }): string {
   const option = (run: RunRecord, selected: string | null): Html => {
     const mark = run.id === selected ? raw(" selected") : raw("");
-    const source = run.is_mock ? "mock" : "uploaded";
+    const source = [run.is_mock ? "mock" : "", run.is_sample ? "scripted" : ""]
+      .filter((part) => part.length > 0)
+      .join(" ");
     return html`<option value="${run.id}" ${mark}>
-      ${source} ${run.variant ?? run.agent} ${run.id.slice(0, 8)}
+      ${source || "uploaded"} ${run.variant ?? run.agent} ${run.id.slice(0, 8)}
     </option>`;
   };
+  const base = input.runs.find((run) => run.id === input.baseId);
+  const candidate = input.runs.find((run) => run.id === input.candidateId);
+  const samplePair =
+    input.baseId === SAMPLE_BASELINE_ID && input.candidateId === SAMPLE_CANDIDATE_ID;
+  const scriptedPair = Boolean((base?.is_mock && candidate?.is_mock) || samplePair);
+  const regressed = input.comparison?.shared.filter((row) => row.passRegressed) ?? [];
+  const ordered = input.comparison
+    ? [...input.comparison.shared].sort((left, right) => {
+        if (left.passRegressed !== right.passRegressed) return left.passRegressed ? -1 : 1;
+        return left.taskId.localeCompare(right.taskId);
+      })
+    : [];
   const body = html`
     <h1>Compare</h1>
-    <p class="lede">
-      A regression is a task that passed in the base run and fails in the candidate, or a composite
-      drop of at least 0.05. Latency is shown and is not called a regression.
+    <p class="lede">${scriptedPair ? NO_LIVE_MODEL : "Compare two stored runs."}</p>
+    ${
+      samplePair
+        ? html`<p>
+            Baseline <span class="mono">${SAMPLE_BASELINE_ID}</span> (mock / scripted, reference)
+            against candidate <span class="mono">${SAMPLE_CANDIDATE_ID}</span> (mock / scripted,
+            incomplete) on the same fixtures.
+          </p>`
+        : ""
+    }
+    ${harnessNote(scriptedPair)}
+    <p class="note">
+      A regression is a case that went from Passed to Failed, or a composite drop of at least 0.05.
+      The change is written in the table. Color is not the signal.
     </p>
+    ${
+      input.comparison
+        ? html`${caseTable("Cases that went from Passed to Failed.", regressed)}
+            <section class="stats">
+              <div class="stat">
+                <span>Regressions</span><b>${input.comparison.regressionCount}</b>
+              </div>
+              <div class="stat"><span>Fixes</span><b>${input.comparison.fixCount}</b></div>
+              <div class="stat">
+                <span>Only in base</span><b>${input.comparison.onlyBase.length}</b>
+              </div>
+              <div class="stat">
+                <span>Only in candidate</span><b>${input.comparison.onlyCandidate.length}</b>
+              </div>
+            </section>
+            ${caseTable("Every shared case. The change column names the result in text.", ordered)}`
+        : input.baseId || input.candidateId
+          ? html`<p class="note">Choose two stored runs.</p>`
+          : ""
+    }
     <form method="get" action="/compare">
       <label
         >Base
@@ -392,57 +515,6 @@ export function comparePage(input: {
       </label>
       <button type="submit">Compare</button>
     </form>
-    ${
-      input.comparison
-        ? html`<section class="stats">
-              <div class="stat">
-                <span>Regressions</span><b>${input.comparison.regressionCount}</b>
-              </div>
-              <div class="stat"><span>Fixes</span><b>${input.comparison.fixCount}</b></div>
-              <div class="stat">
-                <span>Only in base</span><b>${input.comparison.onlyBase.length}</b>
-              </div>
-              <div class="stat">
-                <span>Only in candidate</span><b>${input.comparison.onlyCandidate.length}</b>
-              </div>
-            </section>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Task</th>
-                    <th>Base</th>
-                    <th>Candidate</th>
-                    <th>Composite Δ</th>
-                    <th>Latency Δ</th>
-                    <th>Call</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${input.comparison.shared.map(
-                    (row) =>
-                      html`<tr>
-                        <td><a href="/tasks/${row.taskId}">${row.taskId}</a></td>
-                        <td class="${row.base.passed ? "pass" : "fail"}">
-                          ${row.base.passed ? "pass" : "fail"}
-                        </td>
-                        <td class="${row.candidate.passed ? "pass" : "fail"}">
-                          ${row.candidate.passed ? "pass" : "fail"}
-                        </td>
-                        <td class="num">${row.compositeDelta.toFixed(3)}</td>
-                        <td class="num">${row.latencyDeltaMs} ms</td>
-                        <td>
-                          ${row.regressed ? html`<span class="fail">${row.reasons.join(", ")}</span>` : row.passFixed ? "fix" : "—"}
-                        </td>
-                      </tr>`,
-                  )}
-                </tbody>
-              </table>
-            </div>`
-        : input.baseId || input.candidateId
-          ? html`<p class="note">Choose two stored runs.</p>`
-          : ""
-    }
   `;
   return page({ title: "Compare", active: "/compare", body });
 }

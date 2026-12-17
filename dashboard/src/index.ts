@@ -1,9 +1,12 @@
 import {
   LIMITS,
+  SAMPLE_BASELINE_ID,
+  SAMPLE_CANDIDATE_ID,
   collectionHonesty,
   formatIssues,
   tokensMatch,
   uploadSchema,
+  type RunComparison,
 } from "@evalbench/core";
 import { FAVICON } from "./html.js";
 import {
@@ -271,8 +274,12 @@ async function read(request: Request, env: Env, path: string, url: URL): Promise
   const taskMatch = /^\/api\/tasks\/([^/]+)$/.exec(path);
   if (taskMatch?.[1]) return taskResponse(env, taskMatch[1], true);
   if (path === "/") {
-    const [stats, runs] = await Promise.all([counts(env.DB), listRuns(env.DB)]);
-    return htmlResponse(overviewPage({ runs, ...stats }));
+    const [stats, runs, comparison] = await Promise.all([
+      counts(env.DB),
+      listRuns(env.DB),
+      sampleComparison(env),
+    ]);
+    return htmlResponse(overviewPage({ runs, comparison, ...stats }));
   }
   if (path === "/runs") {
     const [stats, runs] = await Promise.all([counts(env.DB), listRuns(env.DB)]);
@@ -332,9 +339,22 @@ async function taskResponse(env: Env, id: string, asJson: boolean): Promise<Resp
   return htmlResponse(taskPage(taskId, rows));
 }
 
+async function sampleComparison(env: Env): Promise<RunComparison | null> {
+  try {
+    return await compareStored(env.DB, SAMPLE_BASELINE_ID, SAMPLE_CANDIDATE_ID);
+  } catch (error) {
+    if (error instanceof StoreError) return null;
+    throw error;
+  }
+}
+
 async function compareResponse(env: Env, url: URL, asJson: boolean): Promise<Response> {
-  const base = url.searchParams.get("base");
-  const candidate = url.searchParams.get("candidate");
+  let base = url.searchParams.get("base");
+  let candidate = url.searchParams.get("candidate");
+  if (!asJson && !base && !candidate) {
+    base = SAMPLE_BASELINE_ID;
+    candidate = SAMPLE_CANDIDATE_ID;
+  }
   if (!base || !candidate) {
     if (asJson)
       return json(

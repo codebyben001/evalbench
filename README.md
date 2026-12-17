@@ -4,7 +4,46 @@ evalbench runs a coding agent against a declarative task, in a sandbox, and keep
 
 A task is a fixture repository, an instruction, hidden tests, and a rubric. The runner executes one of several agent adapters, diffs the workspace before the hidden tests are applied, and records pass rate, diff size, tokens, cost, latency, and an optional judge. Results are JSONL. A Cloudflare Worker stores uploads in D1 and renders a dashboard: leaderboards, per-task drill-down, run comparison, and regression detection.
 
-The board at [evalbench.codebyben.dev](https://evalbench.codebyben.dev) is seeded with a real local run of the deterministic mock agent. That run is labeled **mock** and **sample**. It is a harness fixture so the dashboard is inspectable. It is not a model benchmark, and the UI says so on every page that shows it.
+The board at [evalbench.codebyben.dev](https://evalbench.codebyben.dev) is seeded with two runs of the deterministic mock agent. Every one of those runs is labeled **mock** / **scripted**. No live model was scored.
+
+Deployed commit: none
+
+## Sample comparison
+
+Baseline `11111111-1111-4111-8111-111111111111` (mock / scripted, reference) against candidate `22222222-2222-4222-8222-222222222222` (mock / scripted, incomplete) on the same fixtures. Two cases go from Passed to Failed: `json-pointer` and `semver-compare`.
+
+Comparison view: `/compare?base=11111111-1111-4111-8111-111111111111&candidate=22222222-2222-4222-8222-222222222222`
+
+The table writes `Passed` and `Failed` in text. Color is not the signal.
+
+Hidden tests are withheld from the agent's workspace. Grading runs in the sandbox after the agent finishes. Real scores are not shown until isolated grading exists.
+
+<a id="fixture"></a>
+
+## Fixture
+
+One command reruns both scripted mock agents on the local sandbox and prints the comparison. It does not call a model. The local sandbox is a working directory, not the isolation boundary, so this output is not a real score.
+
+```bash
+pnpm fixture
+```
+
+Expected output:
+
+```
+No live model was scored.
+baseline 11111111-1111-4111-8111-111111111111 mock scripted reference
+candidate 22222222-2222-4222-8222-222222222222 mock scripted incomplete
+Passed -> Failed json-pointer
+Passed -> Failed semver-compare
+regressions 2
+```
+
+## Scope
+
+In scope: declarative JavaScript tasks, adapters for a mock agent, OpenAI-compatible chat, Anthropic Messages, and a CLI argv runner, a Docker sandbox, scoring, JSONL, and the Workers dashboard. The committed sample is the two mock / scripted runs above. Hidden tests stay out of the agent workspace until grading.
+
+Out of scope: live model scores. No live model was scored. Real scores are not shown until a run is graded in the isolated sandbox. The Cloudflare Sandbox product is described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and is not an adapter in this repository. This dashboard does not rank models.
 
 ## Why
 
@@ -71,7 +110,7 @@ Ten JavaScript tasks live in `tasks/`. Each fixture is wrong. The reference solu
 | `html-escape`      | Escapes only `<` and `>`                           |
 | `interval-overlap` | Treats touching half-open endpoints as overlap     |
 
-The hidden tests ship in this public repository. During a run they are copied into the workspace only after the diff is captured, and a fixture that already contains `test/hidden` is rejected. Readers of the repo can see them. They are hidden from the agent, not secret from you.
+Hidden tests are withheld from the agent's workspace. During a run they are copied in only after the diff is captured, and a fixture that already contains `test/hidden` is rejected. Readers of this repository can see them. Grading then runs in the sandbox, apart from the agent. Real scores are not shown until isolated grading exists. The [fixture](#fixture) command above is the scripted sample, and it is not a real score.
 
 ## Scoring
 
@@ -98,7 +137,7 @@ The default judge is the mock judge when the agent is mock, and no judge otherwi
 
 ## Dashboard
 
-Server-rendered HTML, no client JavaScript. Pages: overview, runs, a run with cases and the patch, a task across runs, a leaderboard split into uploaded and mock, and compare.
+Server-rendered HTML, no client JavaScript. The overview leads with the scripted sample comparison. Other pages: runs, a run with cases and the patch, a task across runs, a leaderboard split into uploaded and mock / scripted, and compare. Every mock run is labeled mock. Every seeded run is also labeled scripted. The pages state: No live model was scored.
 
 `POST /api/runs` requires `Authorization: Bearer` matching the `UPLOAD_TOKEN` secret. The body is validated against the same schema the runner writes. A mock agent with `isMock: false` is rejected. Clients cannot set the sample flag. Reads are public. Public routes are rate-limited, and uploads also have a per-address and global hourly counter in D1.
 
@@ -113,7 +152,7 @@ Server-rendered HTML, no client JavaScript. Pages: overview, runs, a run with ca
 
 ## Deploy
 
-GitHub Actions deploys on push to `main` when both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. If either secret is missing, the deploy job skips. The workflow creates the D1 database `evalbench` if needed, applies migrations, and runs `wrangler deploy` for the Worker named `evalbench` on `evalbench.codebyben.dev`.
+GitHub Actions deploys on push to `main` when both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set and the commit message does not contain `[skip deploy]`. If either secret is missing, or the commit says `[skip deploy]`, the deploy job skips. The workflow creates the D1 database `evalbench` if needed, applies migrations, and runs `wrangler deploy` for the Worker named `evalbench` on `evalbench.codebyben.dev`.
 
 The custom domain route requires the `codebyben.dev` zone on that account. Until the secrets exist, nothing is deployed from CI.
 
@@ -126,10 +165,6 @@ pnpm --dir dashboard exec wrangler secret put UPLOAD_TOKEN
 Until that secret exists, uploads return 503 and the seeded sample still renders.
 
 Resources: Worker `evalbench`, D1 database `evalbench`, rate-limit namespaces `1001` (reads, 120 per 60 seconds) and `1002` (uploads, 15 per 60 seconds). The platform limits are approximate and per location. The D1 counters are 30 uploads per address per hour and 120 globally, both configurable as Worker vars.
-
-## Roadmap
-
-Parallel task runs. An optional tool that reveals the visible tests and not the hidden ones. A Durable Object for a strict global rate limit, since the Workers rate-limit binding is per location. An authenticated way to delete a run. Tasks in languages other than JavaScript.
 
 ## License
 

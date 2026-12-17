@@ -107,9 +107,11 @@ h2 { font-size: 18px; margin: 28px 0 10px; letter-spacing: -0.02em; }
 .stat span { color: var(--faint); font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; }
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
+caption { caption-side: bottom; text-align: left; padding: 8px 12px 10px; color: var(--muted); font-size: 13px; }
 th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { color: var(--faint); font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 600; }
-tr:last-child td { border-bottom: 0; }
+th[scope="row"] { text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--text); font-weight: 500; }
+tr:last-child th, tr:last-child td { border-bottom: 0; }
 .num, code, .mono { font-family: var(--mono); }
 .pass { color: var(--good); }
 .fail { color: var(--bad); }
@@ -161,7 +163,7 @@ export function page(options: { title: string; active: string; body: Html }): st
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(options.title)} · evalbench</title>
-<meta name="description" content="Evaluation harness for coding agents. Stored results, including a labeled mock-agent sample.">
+<meta name="description" content="Evaluation harness for coding agents. The seeded runs are mock and scripted. No live model was scored.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>${CSS}</style>
 </head>

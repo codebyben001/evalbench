@@ -30,7 +30,7 @@ Hidden tests are applied after the diff. They are not a secret in this public re
 
 ## Dashboard
 
-Responses send `content-security-policy: default-src 'none'`, `x-content-type-options: nosniff`, `referrer-policy: no-referrer`, `x-frame-options: DENY`, and `cache-control: no-store`. Styles are inline because there is no script. Task ids and run ids are matched against a slug and a UUID before they are bound into SQL. The SQL uses placeholders.
+Responses send `content-security-policy: default-src 'none'`, `x-content-type-options: nosniff`, `referrer-policy: no-referrer`, `x-frame-options: DENY`, and `cache-control: no-store`. Styles are inline because there is no script. Task ids and run ids are matched against a slug and a UUID before they are bound into SQL. The SQL uses bound parameters.
 
 The address for rate limits is `CF-Connecting-IP` when it looks like an IP, otherwise the single bucket `unknown`. `X-Forwarded-For` is not trusted. The Workers rate-limit bindings (120 reads per minute, 15 uploads per minute) are approximate and enforced per location, so they are not a global ceiling. Uploads also increment D1 counters: 30 per address per hour and 120 globally by default. Those counters are strict for a single database and can be raced by concurrent requests only up to the atomic increment. A flood of distinct addresses can still spend the global budget. A Durable Object would be a stricter global limit; it is not what is deployed.
 

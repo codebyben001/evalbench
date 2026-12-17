@@ -41,7 +41,7 @@ Add the id to `tasks/suite.json`. If you want the incomplete mock run to fail th
 pnpm sample
 ```
 
-The sample command runs the mock agent. Commit the JSONL files and `dashboard/migrations/0002_sample.sql` together. Do not hand-edit those files to change a pass into a fail or to remove the mock wording.
+The sample command runs the mock agent. Commit the JSONL files and `dashboard/migrations/0002_sample.sql` together. Do not hand-edit those files to change a pass into a fail or to remove the mock / scripted wording. `pnpm fixture` reruns the pair and prints the comparison recorded in the README.
 
 Hidden tests in this repository are public. Write them so they still mean something when the fixture's visible tests pass and the interesting cases are only in `hidden/`.
 

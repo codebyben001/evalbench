@@ -16,6 +16,7 @@
   "scripts": {
     "evalbench": "tsx packages/cli/src/main.ts",
     "sample": "tsx scripts/generate-sample.ts",
+    "fixture": "tsx scripts/fixture.ts",
     "typecheck": "tsc -p packages/core/tsconfig.json --pretty false && tsc -p packages/runner/tsconfig.json --pretty false && tsc -p packages/cli/tsconfig.json --pretty false && tsc -p scripts/tsconfig.json --pretty false && tsc -p tsconfig.json --pretty false && tsc -p dashboard/tsconfig.json --pretty false",
     "lint": "eslint .",
     "format": "prettier --write .",

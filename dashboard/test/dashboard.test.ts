@@ -129,10 +129,20 @@ describe("seeded dashboard", () => {
     expect(html).toContain("#7c5cff");
     expect(html).toContain("https://codebyben.dev");
     expect(html).toContain("https://github.com/benslamahassen/evalbench");
-    expect(html).toContain("Every stored run was produced by the deterministic mock agent");
+    expect(html).toContain("Every stored run is mock / scripted.");
+    expect(html).toContain("No live model was scored.");
     expect(html).toContain("not model benchmarks");
+    expect(html).toContain("Hidden tests are withheld from the agent&#39;s workspace.");
+    expect(html).toContain("Real scores are not shown until isolated grading exists.");
+    expect(html).toContain("Passed -&gt; Failed");
+    expect(html).toContain("json-pointer");
+    expect(html).toContain("semver-compare");
+    expect(html).toContain(`href="/compare?base=${REFERENCE}&amp;candidate=${INCOMPLETE}"`);
+    expect(html).toContain('<th scope="col">Case</th>');
+    expect(html).toContain('<th scope="row">json-pointer</th>');
+    expect(html).toContain(">mock</span>");
+    expect(html).toContain(">scripted</span>");
     expect(html.toLowerCase()).not.toContain("state of the art");
-    expect(html).toContain("mock agent");
   });
 
   it("labels the reference sample run and its pass count", async () => {
@@ -159,8 +169,8 @@ describe("seeded dashboard", () => {
     const html = await response.text();
     expect(html).toContain("Uploaded runs");
     expect(html).toContain("None stored.");
-    expect(html).toContain("Mock agent fixtures");
-    expect(html.indexOf("None stored.")).toBeLessThan(html.indexOf("Mock agent fixtures"));
+    expect(html).toContain("mock / scripted");
+    expect(html.indexOf("None stored.")).toBeLessThan(html.indexOf("<h2>mock / scripted</h2>"));
   });
 
   it("detects regressions from the reference sample to the incomplete sample", async () => {
@@ -184,8 +194,19 @@ describe("seeded dashboard", () => {
       `https://evalbench.test/compare?base=${REFERENCE}&candidate=${INCOMPLETE}`,
     );
     const html = await page.text();
+    expect(html).toContain("No live model was scored.");
+    expect(html).toContain("Passed -&gt; Failed");
+    expect(html).toContain('<th scope="col">Baseline</th>');
+    expect(html).toContain('<th scope="row">json-pointer</th>');
+    expect(html).toContain('<th scope="row">semver-compare</th>');
+    expect(html).toContain("<td>Passed</td>");
+    expect(html).toContain("<td>Failed</td>");
     expect(html).toContain("Regressions</span><b>2</b>");
     expect(html).toMatch(new RegExp(`value="${REFERENCE}"\\s+selected`));
+    const plain = await SELF.fetch("https://evalbench.test/compare");
+    const plainHtml = await plain.text();
+    expect(plainHtml).toContain("Passed -&gt; Failed");
+    expect(plainHtml).toContain('<th scope="row">semver-compare</th>');
   });
 
   it("rejects a task id that is not a slug", async () => {

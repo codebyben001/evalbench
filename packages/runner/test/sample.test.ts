@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { parseJsonl } from "@evalbench/core";
+import { EXPECTED_FIXTURE_REPORT, fixtureReport, parseJsonl } from "@evalbench/core";
 import { describe, expect, it } from "vitest";
 
 const root = path.resolve(".");
@@ -18,7 +18,9 @@ describe("committed mock sample", () => {
       isMock: true,
       variant: "reference",
     });
-    expect(payload.run.uploaderNote).toContain("not a model benchmark");
+    expect(payload.run.label).toBe("mock scripted reference");
+    expect(payload.run.uploaderNote).toContain("No live model was scored.");
+    expect(payload.run.uploaderNote).toContain("mock / scripted");
     expect(payload.results).toHaveLength(10);
     expect(payload.results.every((result) => result.passed)).toBe(true);
     expect(payload.results.every((result) => result.rubric?.isMock === true)).toBe(true);
@@ -33,11 +35,21 @@ describe("committed mock sample", () => {
       .filter((result) => !result.passed)
       .map((result) => result.taskId);
     expect(failed.sort()).toEqual(["json-pointer", "semver-compare"]);
+    expect(payload.run.label).toBe("mock scripted incomplete");
+    const reference = load("mock-reference.jsonl");
+    expect(
+      fixtureReport({
+        baseline: { id: reference.run.id, results: reference.results },
+        candidate: { id: payload.run.id, results: payload.results },
+      }),
+    ).toBe(EXPECTED_FIXTURE_REPORT);
   });
 
   it("seeds those runs as sample rows", () => {
     const sql = readFileSync(path.join(root, "dashboard/migrations/0002_sample.sql"), "utf8");
-    expect(sql).toContain("not model benchmarks");
+    expect(sql).toContain("No live model was scored.");
+    expect(sql).toContain("mock scripted reference");
+    expect(sql).toContain("mock scripted incomplete");
     expect(sql).toContain(
       "'11111111-1111-4111-8111-111111111111', '2026-12-16T00:00:00.000Z', 'mock', NULL, 'reference', 1, 1",
     );
