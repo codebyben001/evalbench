@@ -1,5 +1,9 @@
 # evalbench
 
+## In the release path
+
+This tool has one job on the [release path](https://codebyben.dev/path): Hold a candidate that regresses on hidden tests. Before it: Hold grades the release patches. After it: PlugKit shows what the tool returns. The samples are scripted. No live model was scored. The combined command is `node catalog/release-path.mjs` in the codebyben.dev repository.
+
 evalbench runs a coding agent against a declarative task, in a sandbox, and keeps the score.
 
 A task is a fixture repository, an instruction, hidden tests, and a rubric. The runner executes one of several agent adapters, diffs the workspace before the hidden tests are applied, and records pass rate, diff size, tokens, cost, latency, and an optional judge. Results are JSONL. A Cloudflare Worker stores uploads in D1 and renders a dashboard: leaderboards, per-task drill-down, run comparison, and regression detection.
