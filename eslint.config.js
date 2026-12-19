@@ -38,8 +38,10 @@ export default tseslint.config(
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
       globals: {
+        Buffer: "readonly",
         URL: "readonly",
         console: "readonly",
+        process: "readonly",
       },
     },
   },
