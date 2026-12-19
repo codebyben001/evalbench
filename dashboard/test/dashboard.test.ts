@@ -135,7 +135,7 @@ describe("seeded dashboard", () => {
     const html = await response.text();
     expect(html).toContain("#7c5cff");
     expect(html).toContain("https://codebyben.dev");
-    expect(html).toContain("https://github.com/benslamahassen/evalbench");
+    expect(html).toContain("https://github.com/codebyben001/evalbench");
     expect(html).toContain("Every stored run is mock / scripted.");
     expect(html).toContain("No live model was scored.");
     expect(html).toContain("not model benchmarks");
