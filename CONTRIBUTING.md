@@ -61,6 +61,6 @@ HTML goes through the `html` tagged template so interpolated values are escaped.
 
 ## Commits
 
-[Conventional Commits](https://www.conventionalcommits.org/), one or two short phrases. `pnpm format` before you push. CI is `.github/workflows/ci.yml`. Deploy is `.github/workflows/deploy.yml` and it skips when the Cloudflare secrets are absent.
+[Conventional Commits](https://www.conventionalcommits.org/), one or two short phrases. `pnpm format` before you push. CI is `.github/workflows/ci.yml`. Workers Builds publishes main.
 
 Do not commit `.env`, API keys, or a filled-in `UPLOAD_TOKEN`.
