@@ -4,7 +4,7 @@ evalbench runs code it did not write, then publishes the diff. This page is the 
 
 ## Reporting
 
-Open a GitHub issue on [benslamahassen/evalbench](https://github.com/benslamahassen/evalbench) for anything that is not actively exploitable against a deployment you do not own. If you believe a deployment is exposed, contact the owner through [codebyben.dev](https://codebyben.dev) and include the path, the request, and the effect. There is no paid bounty program.
+Open a GitHub issue on [codebyben001/evalbench](https://github.com/codebyben001/evalbench) for anything that is not actively exploitable against a deployment you do not own. If you believe a deployment is exposed, contact the owner through [codebyben.dev](https://codebyben.dev) and include the path, the request, and the effect. There is no paid bounty program.
 
 ## What the upload token means
 

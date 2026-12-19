@@ -177,7 +177,7 @@ export function page(options: { title: string; active: string; body: Html }): st
 <main id="content">${options.body[RAW]}</main>
 <footer>
   <a href="https://codebyben.dev">codebyben.dev</a>
-  <a href="https://github.com/benslamahassen/evalbench">source</a>
+  <a href="https://github.com/codebyben001/evalbench">source</a>
   <span>MIT</span>
 </footer>
 </div>

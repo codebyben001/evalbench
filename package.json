@@ -11,7 +11,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/benslamahassen/evalbench"
+    "url": "https://github.com/codebyben001/evalbench"
   },
   "scripts": {
     "evalbench": "tsx packages/cli/src/main.ts",
