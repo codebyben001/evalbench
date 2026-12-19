@@ -203,4 +203,4 @@ When the secret `PREVIEW_PASSWORD` is set, every request requires HTTP Basic Aut
 
 ## License
 
-MIT. Copyright 2026 Hassen.
+MIT. Copyright 2026 CodeByBen.

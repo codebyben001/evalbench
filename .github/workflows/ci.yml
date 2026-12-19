@@ -23,3 +23,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test:coverage
       - run: pnpm check:ids
+
+      - run: node scripts/privacy-check.mjs
