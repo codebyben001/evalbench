@@ -41,7 +41,7 @@ The agent process environment is a clean `PATH`, `HOME`, `TMPDIR`, and `LANG`. I
 
 `task.json` is validated by `taskSchema`. Weights must sum to 1. Rubric weights must sum to 1. Ids are slugs. The builtin tasks are JavaScript, ES modules, with a `test/visible.test.js` the instruction may mention and a `hidden/hidden.test.js` the agent does not receive.
 
-The mock agent copies `reference/` into the workspace. For variant `incomplete`, it copies `reference-incomplete/` when that directory exists and `reference/` otherwise. Only `semver-compare` and `json-pointer` have an incomplete tree. Both fail their hidden tests and pass their visible tests, which is the point of the pair: a visible suite would not catch them.
+The mock agent copies `reference/` into the workspace. For variant `incomplete`, it copies `reference-incomplete/` when that directory exists and `reference/` otherwise. Only `semver-compare` and `json-pointer` have an incomplete tree. Both fail their hidden tests and pass their visible tests. A visible suite would not catch them.
 
 ## Adapters
 
@@ -70,9 +70,9 @@ Arguments are an argv array. The container name is `evalbench-` plus a random su
 
 ### Cloudflare Sandbox
 
-evalbench does not ship a Cloudflare Sandbox adapter. Documenting the shape is not the same as pretending it runs.
+evalbench does not ship a Cloudflare Sandbox adapter.
 
-The current stable package is `@cloudflare/sandbox` on Cloudflare Containers. A Worker holds a `Sandbox` binding, obtains an instance with `getSandbox(env.Sandbox, id)`, and runs `await sandbox.exec(command)`. `exec` takes a command string and resolves when the command finishes, with stdout, stderr, and exit code. Sessions preserve the working directory across commands. Credentials stay on the Worker. The container should receive only the non-secret environment it needs. Do not mix the stable package with a `cloudflare/sandbox:next` image. New projects may prefer `@cloudflare/sandbox@next`; that preview API is a different line and is not what this paragraph describes.
+The current stable package is `@cloudflare/sandbox` on Cloudflare Containers. A Worker holds a `Sandbox` binding, obtains an instance with `getSandbox(env.Sandbox, id)`, and runs `await sandbox.exec(command)`. `exec` takes a command string and resolves when the command finishes, with stdout, stderr, and exit code. Sessions preserve the working directory across commands. Credentials stay on the Worker. The container should receive only the non-secret environment it needs. Do not mix the stable package with a `cloudflare/sandbox:next` image. New projects may prefer `@cloudflare/sandbox@next`. That preview API is a different line from the stable package.
 
 The runner stays outside the Worker. A builtin task allows 60 seconds for the agent and 20 seconds for scoring, and a suite is sequential. That does not fit a Worker request. Docker on the runner is the isolated grading path a contributor can execute without a Cloudflare account. evalbench does not ship a Cloudflare Sandbox adapter. The `Sandbox` interface is copy the fixture in, exec the agent or the file-tool loop, diff, install hidden tests, exec `node --test`, and dispose the instance. The scorer does not move.
 
