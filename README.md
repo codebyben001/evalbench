@@ -171,9 +171,9 @@ Server-rendered HTML, no client JavaScript. The overview leads with the scripted
 
 ## Deploy
 
-GitHub Actions deploys on push to `main` when both `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set and the commit message does not contain `[skip deploy]`. If the commit says `[skip deploy]`, the deploy job skips. If either secret is missing, the deploy job fails. The workflow creates the D1 database `evalbench` if needed, applies migrations, and runs `wrangler deploy` for the Worker named `evalbench` on `evalbench.codebyben.dev`.
+Workers Builds publishes main. The Worker named `evalbench` serves `evalbench.codebyben.dev`.
 
-The custom domain route requires the `codebyben.dev` zone on that account. `https://evalbench.codebyben.dev` currently serves the board. GitHub Actions fails deploy while the Cloudflare secrets are unset.
+The custom domain route requires the `codebyben.dev` zone on that account. `https://evalbench.codebyben.dev` currently serves the board.
 
 After the first deploy, set the upload secret out of band:
 
