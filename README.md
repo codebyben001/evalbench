@@ -2,15 +2,15 @@
 
 ## In the release path
 
-This tool has one job on the [release path](https://codebyben.dev/path): Hold a candidate that regresses on hidden tests. Before it: Hold grades the release patches. After it: a person decides whether the migration may ship. The samples are scripted. No live model was scored. The combined command is `node catalog/release-path.mjs` in the codebyben.dev repository.
+This tool has one job on the [release path](https://codebyben.dev/path): Hold a candidate that regresses on hidden tests. Before it: Hold grades the release patches. After it: a person decides whether the migration may ship. The samples are scripted. The published sample is a scripted fixture. The local sandbox is not isolation. No live model was scored. The combined command is `node catalog/release-path.mjs` in the codebyben.dev repository.
 
 evalbench runs a coding agent against a declarative task, in a sandbox, and keeps the score.
 
 A task is a fixture repository, an instruction, hidden tests, and a rubric. The runner executes one of several agent adapters, diffs the workspace before the hidden tests are applied, and records pass rate, diff size, tokens, cost, latency, and an optional judge. Results are JSONL. A Cloudflare Worker stores uploads in D1 and renders a dashboard: leaderboards, per-task drill-down, run comparison, and regression detection.
 
-The board at [evalbench.codebyben.dev](https://evalbench.codebyben.dev) stores three mock runs. The seeded pair stays labeled **mock** / **scripted**: `11111111-1111-4111-8111-111111111111` (reference) and `22222222-2222-4222-8222-222222222222` (incomplete). Run `4849bd12-2e43-4ed2-8190-3232a72ba63a` is labeled **mock**. The scripted badge is absent on that run. The overview banner still says every stored run is mock / scripted. No live model was scored.
+The board at [evalbench.codebyben.dev](https://evalbench.codebyben.dev) stores three mock runs. The seeded pair stays labeled **mock** / **scripted**: `11111111-1111-4111-8111-111111111111` (reference) and `22222222-2222-4222-8222-222222222222` (incomplete). Run `4849bd12-2e43-4ed2-8190-3232a72ba63a` is labeled **mock**. The scripted badge is absent on that run. The live overview banner still says every stored run is mock / scripted. The live run page for that mock still shows the mock / scripted notice. No live model was scored.
 
-Deployed commit: `b290702`. Later commits on `main` changed the README, license, and CI. The dashboard source is unchanged since that commit. GitHub Actions skipped deploy on those pushes because the Cloudflare secrets were unset. The live Worker was uploaded separately.
+Deployed commit: `b290702`. Later commits on `main` changed the README, license, CI, and architecture prose. GitHub Actions skipped deploy on those pushes because the Cloudflare secrets were unset. The live Worker was uploaded separately. Current dashboard source labels a mock run without the sample flag as mock, and it says every stored run is mock / scripted only when every stored run has the scripted badge. The live board keeps the older labels until a person deploys.
 
 ## Sample comparison
 
@@ -156,7 +156,7 @@ The default judge is the mock judge when the agent is mock, and no judge otherwi
 
 ## Dashboard
 
-Server-rendered HTML, no client JavaScript. The overview leads with the scripted sample comparison. Other pages: runs, a run with cases and the patch, a task across runs, a leaderboard split into uploaded and mock / scripted, and compare. Every mock run is labeled mock. Every seeded run is also labeled scripted. The live board also stores one mock run without the scripted badge. The pages state: No live model was scored.
+Server-rendered HTML, no client JavaScript. The overview leads with the scripted sample comparison. Other pages: runs, a run with cases and the patch, a task across runs, a leaderboard split into uploaded and mock, and compare. The mock table is headed mock / scripted when every mock run is seeded. Every mock run is labeled mock. Every seeded run is also labeled scripted. A mock upload without the sample flag is labeled mock. The collection banner says every stored run is mock / scripted only when every stored run has the scripted badge. The live board also stores one mock run without the scripted badge. The pages state: No live model was scored.
 
 `POST /api/runs` requires `Authorization: Bearer` matching the `UPLOAD_TOKEN` secret. The body is validated against the same schema the runner writes. A mock agent with `isMock: false` is rejected. Clients cannot set the sample flag. Reads are public. Public routes are rate-limited, and uploads also have a per-address and global hourly counter in D1.
 
