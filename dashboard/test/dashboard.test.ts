@@ -1,6 +1,7 @@
 import { env, applyD1Migrations, SELF } from "cloudflare:test";
 import {
   MOCK_AGENT_NOTICE,
+  MOCK_UPLOAD_NOTICE,
   SAMPLE_NOTICE,
   uploadSchema,
   type UploadPayload,
@@ -333,7 +334,15 @@ describe("uploads", () => {
     const html = await page.text();
     expect(html).toContain("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;");
     expect(html).not.toContain("<script>alert");
-    expect(html).toContain(MOCK_AGENT_NOTICE);
+    expect(html).toContain(MOCK_UPLOAD_NOTICE);
+    expect(html).not.toContain(MOCK_AGENT_NOTICE);
+    expect(html).not.toContain(">scripted</span>");
+    const overview = await SELF.fetch("https://evalbench.test/");
+    const overviewHtml = await overview.text();
+    expect(overviewHtml).toContain("Not every stored run is labeled scripted.");
+    expect(overviewHtml).not.toContain("Every stored run is mock / scripted.");
+    const leaderboard = await SELF.fetch("https://evalbench.test/leaderboard");
+    expect(await leaderboard.text()).toContain("<h2>mock</h2>");
     const cli = payload("33333333-3333-4333-8333-333333333311");
     cli.run.agent = "cli";
     cli.run.isMock = false;

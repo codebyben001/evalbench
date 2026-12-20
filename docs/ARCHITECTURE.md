@@ -106,7 +106,7 @@ The top-level `database_id` is `00000000-0000-0000-0000-000000000000`. `scripts/
 
 `dashboard/src/index.ts` is the Worker. HTML is built with an escaping tagged template. The content security policy is `default-src 'none'` with inline styles, because there is no script. Security headers include `nosniff`, `no-referrer`, `DENY` framing, and `cache-control: no-store`.
 
-Honesty strings live in `packages/core/src/honesty.ts` and the pages render those constants. The client does not supply the banner text. Mock runs, including uploads whose agent is `mock`, show the mock notice. Other uploads show that a token proves the sender, not that a model produced the run. The leaderboard is two tables.
+Honesty strings live in `packages/core/src/honesty.ts` and the pages render those constants. The client does not supply the banner text. Seeded mock runs show the mock / scripted notice. A mock upload without the sample flag shows the mock notice and is not labeled scripted. Other uploads show that a token proves the sender, not that a model produced the run. The leaderboard is two tables. The mock table is headed mock / scripted when every mock run is seeded.
 
 `CF-Connecting-IP` is the only address used for limits, and only when it matches a short IP pattern. `X-Forwarded-For` is ignored. The Workers rate-limit bindings are approximate and per location. Uploads additionally increment D1 counters, per address and global, inside the current hour. A missing `UPLOAD_TOKEN` disables uploads with 503. Comparison uses SHA-256 of both token strings and a constant-time compare when the runtime provides one.
 

@@ -1,6 +1,7 @@
 import {
   GRADING_NOTICE,
   MOCK_AGENT_NOTICE,
+  MOCK_UPLOAD_NOTICE,
   NO_LIVE_MODEL,
   PASSED_TO_FAILED,
   SAMPLE_BASELINE_ID,
@@ -33,7 +34,11 @@ function harnessNote(scripted: boolean): Html {
 function notices(run: { is_mock: number; is_sample: number; uploader_note: string | null }): Html {
   return html`<div class="banner">
     ${run.is_mock || run.is_sample ? html`<p>${NO_LIVE_MODEL}</p>` : ""}
-    ${run.is_mock ? html`<p>${MOCK_AGENT_NOTICE}</p>` : html`<p>${UPLOAD_NOTICE}</p>`}
+    ${
+      run.is_mock
+        ? html`<p>${run.is_sample ? MOCK_AGENT_NOTICE : MOCK_UPLOAD_NOTICE}</p>`
+        : html`<p>${UPLOAD_NOTICE}</p>`
+    }
     ${run.is_sample ? html`<p>${SAMPLE_NOTICE}</p>` : ""}
     <p>${GRADING_NOTICE}</p>
     ${run.uploader_note ? html`<p class="note">Uploader note: ${run.uploader_note}</p>` : ""}
@@ -140,11 +145,16 @@ export function overviewPage(input: {
   runs: RunRecord[];
   storedRuns: number;
   mockRuns: number;
+  sampleRuns: number;
   attempts: number;
   comparison: RunComparison | null;
 }): string {
   const uploaded = input.storedRuns - input.mockRuns;
-  const banner = collectionHonesty({ storedRuns: input.storedRuns, mockRuns: input.mockRuns });
+  const banner = collectionHonesty({
+    storedRuns: input.storedRuns,
+    mockRuns: input.mockRuns,
+    sampleRuns: input.sampleRuns,
+  });
   const body = html`
     ${sampleLead(input.comparison)} ${banner ? html`<div class="banner">${banner}</div>` : ""}
     ${
@@ -416,11 +426,18 @@ function groupTable(title: string, groups: LeaderboardGroup[]): Html {
     </div>`;
 }
 
+function mockGroupHeading(mockRuns: number, sampleRuns: number): string {
+  if (mockRuns > 0 && sampleRuns === mockRuns) return "mock / scripted";
+  return "mock";
+}
+
 export function leaderboardPage(input: {
   uploaded: LeaderboardGroup[];
   mock: LeaderboardGroup[];
   banner: string | null;
   truncated: boolean;
+  mockRuns: number;
+  sampleRuns: number;
 }): string {
   const body = html`
     <h1>Leaderboard</h1>
@@ -431,7 +448,8 @@ export function leaderboardPage(input: {
     ${input.banner ? html`<div class="banner">${input.banner}</div>` : ""}
     ${input.truncated ? html`<p class="note">Showing the latest 5000 attempts.</p>` : ""}
     ${harnessNote(input.mock.length > 0 && input.uploaded.length === 0)}
-    ${groupTable("Uploaded runs", input.uploaded)} ${groupTable("mock / scripted", input.mock)}
+    ${groupTable("Uploaded runs", input.uploaded)}
+    ${groupTable(mockGroupHeading(input.mockRuns, input.sampleRuns), input.mock)}
   `;
   return page({ title: "Leaderboard", active: "/leaderboard", body });
 }

@@ -14,6 +14,9 @@ export const SCRIPTED_LABEL = {
 export const MOCK_AGENT_NOTICE =
   "mock / scripted. The deterministic mock agent wrote a prepared solution into the workspace. This is a harness fixture, not a model benchmark.";
 
+export const MOCK_UPLOAD_NOTICE =
+  "mock. The deterministic mock agent wrote a prepared solution into the workspace. This is a harness fixture, not a model benchmark. This run is not labeled scripted.";
+
 export const SAMPLE_NOTICE =
   "Seeded so the dashboard can be read with no upload. The run is mock / scripted.";
 
@@ -28,16 +31,32 @@ export function scriptedNote(variant: "reference" | "incomplete"): string {
   return `mock / scripted. ${NO_LIVE_MODEL} ${wrote} Hidden tests were withheld from the workspace until grading. This is not a real score.`;
 }
 
-export function collectionHonesty(input: { storedRuns: number; mockRuns: number }): string | null {
-  if (input.storedRuns < 0 || input.mockRuns < 0 || input.mockRuns > input.storedRuns) {
+export function collectionHonesty(input: {
+  storedRuns: number;
+  mockRuns: number;
+  sampleRuns: number;
+}): string | null {
+  if (
+    input.storedRuns < 0 ||
+    input.mockRuns < 0 ||
+    input.sampleRuns < 0 ||
+    input.mockRuns > input.storedRuns ||
+    input.sampleRuns > input.storedRuns
+  ) {
     throw new Error("invalid run counts");
   }
   if (input.storedRuns === 0) return null;
   if (input.mockRuns === input.storedRuns) {
-    return `Every stored run is mock / scripted. ${NO_LIVE_MODEL} These figures are harness fixtures, not model benchmarks.`;
+    if (input.sampleRuns === input.storedRuns) {
+      return `Every stored run is mock / scripted. ${NO_LIVE_MODEL} These figures are harness fixtures, not model benchmarks.`;
+    }
+    return `Every stored run is mock. Not every stored run is labeled scripted. ${NO_LIVE_MODEL} These figures are harness fixtures, not model benchmarks.`;
   }
   if (input.mockRuns > 0) {
-    return `mock / scripted runs are listed apart from uploaded runs. ${NO_LIVE_MODEL} Uploaded runs are not attested by evalbench.`;
+    if (input.sampleRuns === input.mockRuns) {
+      return `mock / scripted runs are listed apart from uploaded runs. ${NO_LIVE_MODEL} Uploaded runs are not attested by evalbench.`;
+    }
+    return `Mock runs are listed apart from uploaded runs. Not every mock run is labeled scripted. ${NO_LIVE_MODEL} Uploaded runs are not attested by evalbench.`;
   }
   return "Uploaded runs are not attested by evalbench. An upload token proves the sender, not that a model produced the result. Real scores are not shown until isolated grading exists.";
 }

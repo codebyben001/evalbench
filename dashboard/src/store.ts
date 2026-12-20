@@ -69,18 +69,20 @@ export class StoreError extends Error {
 
 export async function counts(
   db: D1Database,
-): Promise<{ storedRuns: number; mockRuns: number; attempts: number }> {
+): Promise<{ storedRuns: number; mockRuns: number; sampleRuns: number; attempts: number }> {
   const row = await db
     .prepare(
       `SELECT
          (SELECT COUNT(*) FROM runs) AS stored_runs,
          (SELECT COUNT(*) FROM runs WHERE is_mock = 1) AS mock_runs,
+         (SELECT COUNT(*) FROM runs WHERE is_sample = 1) AS sample_runs,
          (SELECT COUNT(*) FROM task_results) AS attempts`,
     )
-    .first<{ stored_runs: number; mock_runs: number; attempts: number }>();
+    .first<{ stored_runs: number; mock_runs: number; sample_runs: number; attempts: number }>();
   return {
     storedRuns: row?.stored_runs ?? 0,
     mockRuns: row?.mock_runs ?? 0,
+    sampleRuns: row?.sample_runs ?? 0,
     attempts: row?.attempts ?? 0,
   };
 }

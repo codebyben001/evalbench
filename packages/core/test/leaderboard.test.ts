@@ -48,9 +48,27 @@ describe("buildLeaderboard", () => {
   });
 
   it("says the whole collection is a fixture when every run is mock", () => {
-    expect(collectionHonesty({ storedRuns: 2, mockRuns: 2 })).toMatch(/not model benchmarks/);
-    expect(collectionHonesty({ storedRuns: 2, mockRuns: 1 })).toMatch(/not attested/);
-    expect(collectionHonesty({ storedRuns: 1, mockRuns: 0 })).toMatch(/proves the sender/);
-    expect(collectionHonesty({ storedRuns: 0, mockRuns: 0 })).toBeNull();
+    expect(collectionHonesty({ storedRuns: 2, mockRuns: 2, sampleRuns: 2 })).toMatch(
+      /not model benchmarks/,
+    );
+    expect(collectionHonesty({ storedRuns: 2, mockRuns: 2, sampleRuns: 2 })).toMatch(
+      /Every stored run is mock \/ scripted/,
+    );
+    expect(collectionHonesty({ storedRuns: 3, mockRuns: 3, sampleRuns: 2 })).toMatch(
+      /Not every stored run is labeled scripted/,
+    );
+    expect(collectionHonesty({ storedRuns: 3, mockRuns: 3, sampleRuns: 2 })).not.toMatch(
+      /Every stored run is mock \/ scripted/,
+    );
+    expect(collectionHonesty({ storedRuns: 2, mockRuns: 1, sampleRuns: 1 })).toMatch(
+      /not attested/,
+    );
+    expect(collectionHonesty({ storedRuns: 3, mockRuns: 2, sampleRuns: 1 })).toMatch(
+      /Not every mock run is labeled scripted/,
+    );
+    expect(collectionHonesty({ storedRuns: 1, mockRuns: 0, sampleRuns: 0 })).toMatch(
+      /proves the sender/,
+    );
+    expect(collectionHonesty({ storedRuns: 0, mockRuns: 0, sampleRuns: 0 })).toBeNull();
   });
 });

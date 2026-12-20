@@ -338,6 +338,8 @@ async function read(request: Request, env: Env, path: string, url: URL): Promise
         mock: data.board.mock,
         banner: collectionHonesty(stats),
         truncated: data.truncated,
+        mockRuns: stats.mockRuns,
+        sampleRuns: stats.sampleRuns,
       }),
     );
   }
