@@ -12,6 +12,7 @@ import { consumeUpload } from "../src/store.js";
 
 const REFERENCE = "11111111-1111-4111-8111-111111111111";
 const INCOMPLETE = "22222222-2222-4222-8222-222222222222";
+const LIVE_MODEL = "No live model was scored.";
 
 type Migration = { name: string; queries: string[] };
 
@@ -24,6 +25,27 @@ function basic(user: string, password: string): string {
 
 function bindings(): Env & { TEST_MIGRATIONS: Migration[] } {
   return env as unknown as Env & { TEST_MIGRATIONS: Migration[] };
+}
+
+function mainHtml(html: string): string {
+  const match = /<main\b[^>]*>([\s\S]*)<\/main>/.exec(html);
+  if (!match?.[1]) throw new Error("page is missing main");
+  return match[1];
+}
+
+function liveModelCount(html: string): number {
+  return mainHtml(html).split(LIVE_MODEL).length - 1;
+}
+
+async function restoreSeededBoard(): Promise<void> {
+  const db = bindings().DB;
+  await db.batch([
+    db.prepare("DROP TABLE IF EXISTS task_results"),
+    db.prepare("DROP TABLE IF EXISTS runs"),
+    db.prepare("DROP TABLE IF EXISTS upload_buckets"),
+    db.prepare("DROP TABLE IF EXISTS d1_migrations"),
+  ]);
+  await applyD1Migrations(db, bindings().TEST_MIGRATIONS);
 }
 
 beforeAll(async () => {
@@ -138,11 +160,16 @@ describe("seeded dashboard", () => {
     expect(html).toContain("https://codebyben.dev");
     expect(html).toContain("https://github.com/codebyben001/evalbench");
     expect(html).toContain("Every stored run is mock / scripted.");
-    expect(html).toContain("No live model was scored.");
-    expect(html).toContain("not model benchmarks");
+    expect(html).toContain("These examples test the harness and cannot rank models.");
+    expect(html).not.toContain(
+      "Every stored run is mock / scripted. No live model was scored. These figures are harness fixtures, not model benchmarks.",
+    );
+    expect(liveModelCount(html)).toBe(1);
     expect(html).toContain("Hidden tests are withheld from the agent&#39;s workspace.");
     expect(html).toContain("Real scores are not shown until isolated grading exists.");
     expect(html).toContain("Passed -&gt; Failed");
+    expect(html).toContain(REFERENCE);
+    expect(html).toContain(INCOMPLETE);
     expect(html).toContain("json-pointer");
     expect(html).toContain("semver-compare");
     expect(html).toContain(`href="/compare?base=${REFERENCE}&amp;candidate=${INCOMPLETE}"`);
@@ -202,9 +229,17 @@ describe("seeded dashboard", () => {
       `https://evalbench.test/compare?base=${REFERENCE}&candidate=${INCOMPLETE}`,
     );
     const html = await page.text();
-    expect(html).toContain("No live model was scored.");
+    expect(liveModelCount(html)).toBe(1);
+    expect(html).toContain(REFERENCE);
+    expect(html).toContain(INCOMPLETE);
+    expect(html).toContain(
+      "A regression is a case that went from Passed to Failed, or a composite drop of at least 0.05.",
+    );
+    expect(html).toContain("The Change column shows which tasks passed or failed.");
+    expect(html).toContain("Hidden tests are withheld from the agent&#39;s workspace.");
     expect(html).toContain("Passed -&gt; Failed");
     expect(html).toContain('<th scope="col">Baseline</th>');
+    expect(html).toContain('<th scope="col">Change</th>');
     expect(html).toContain('<th scope="row">json-pointer</th>');
     expect(html).toContain('<th scope="row">semver-compare</th>');
     expect(html).toContain("<td>Passed</td>");
@@ -340,7 +375,10 @@ describe("uploads", () => {
     const overview = await SELF.fetch("https://evalbench.test/");
     const overviewHtml = await overview.text();
     expect(overviewHtml).toContain("Not every stored run is labeled scripted.");
+    expect(overviewHtml).toContain("The figures describe how the test harness behaved.");
     expect(overviewHtml).not.toContain("Every stored run is mock / scripted.");
+    expect(overviewHtml).not.toContain("These examples test the harness and cannot rank models.");
+    expect(liveModelCount(overviewHtml)).toBe(1);
     const leaderboard = await SELF.fetch("https://evalbench.test/leaderboard");
     expect(await leaderboard.text()).toContain("<h2>mock</h2>");
     const cli = payload("33333333-3333-4333-8333-333333333311");
@@ -413,6 +451,105 @@ describe("uploads", () => {
     expect(response.status).toBe(429);
     const body = await response.json<{ error: { message: string } }>();
     expect(body.error.message).toBe("Too many requests");
+  });
+});
+
+describe("sample notice states", () => {
+  it("keeps the live-model sentence once and uses the matching collection banner", async () => {
+    await restoreSeededBoard();
+
+    const allScripted = await SELF.fetch("https://evalbench.test/");
+    const allScriptedHtml = await allScripted.text();
+    expect(liveModelCount(allScriptedHtml)).toBe(1);
+    expect(allScriptedHtml).toContain(
+      "Every stored run is mock / scripted. These examples test the harness and cannot rank models.",
+    );
+    expect(allScriptedHtml).not.toContain(
+      "Every stored run is mock. Not every stored run is labeled scripted.",
+    );
+
+    const seededCompare = await SELF.fetch(
+      `https://evalbench.test/compare?base=${REFERENCE}&candidate=${INCOMPLETE}`,
+    );
+    const seededCompareHtml = await seededCompare.text();
+    expect(liveModelCount(seededCompareHtml)).toBe(1);
+    expect(seededCompareHtml).toContain(REFERENCE);
+    expect(seededCompareHtml).toContain(INCOMPLETE);
+    expect(seededCompareHtml).toContain(
+      "A regression is a case that went from Passed to Failed, or a composite drop of at least 0.05.",
+    );
+    expect(seededCompareHtml).toContain("The Change column shows which tasks passed or failed.");
+    expect(seededCompareHtml).toContain("mock / scripted, reference");
+    expect(seededCompareHtml).toContain("mock / scripted,");
+    expect(seededCompareHtml).toContain("incomplete");
+    expect(seededCompareHtml).toContain("<td>Passed</td>");
+    expect(seededCompareHtml).toContain("<td>Failed</td>");
+
+    const mixedId = "44444444-4444-4444-8444-444444444401";
+    expect((await post(payload(mixedId), "203.0.113.61")).status).toBe(201);
+    const mixed = await SELF.fetch("https://evalbench.test/");
+    const mixedHtml = await mixed.text();
+    expect(liveModelCount(mixedHtml)).toBe(1);
+    expect(mixedHtml).toContain(
+      "Every stored run is mock. Not every stored run is labeled scripted. The figures describe how the test harness behaved.",
+    );
+    expect(mixedHtml).not.toContain("Every stored run is mock / scripted.");
+    expect(mixedHtml).not.toContain("These examples test the harness and cannot rank models.");
+    const mixedRun = await SELF.fetch(`https://evalbench.test/runs/${mixedId}`);
+    const mixedRunHtml = await mixedRun.text();
+    expect(mixedRunHtml).toContain(">mock</span>");
+    expect(mixedRunHtml).not.toContain(">scripted</span>");
+
+    const uploaded = payload("44444444-4444-4444-8444-444444444402");
+    uploaded.run.agent = "cli";
+    uploaded.run.isMock = false;
+    uploaded.run.variant = null;
+    expect((await post(uploaded, "203.0.113.62")).status).toBe(201);
+    const withUpload = await SELF.fetch("https://evalbench.test/");
+    const withUploadHtml = await withUpload.text();
+    expect(withUploadHtml).toContain(
+      "Mock runs are listed apart from uploaded runs. Not every mock run is labeled scripted.",
+    );
+    expect(withUploadHtml).toContain("Uploaded runs are not attested by evalbench.");
+    expect(withUploadHtml).not.toContain("The figures describe how the test harness behaved.");
+    expect(withUploadHtml).not.toContain("These examples test the harness and cannot rank models.");
+    expect(withUploadHtml).not.toContain("Every stored run is mock / scripted.");
+    const uploadedRun = await SELF.fetch(
+      "https://evalbench.test/runs/44444444-4444-4444-8444-444444444402",
+    );
+    const uploadedRunHtml = await uploadedRun.text();
+    expect(uploadedRunHtml).toContain(">uploaded</span>");
+    expect(uploadedRunHtml).not.toContain(">scripted</span>");
+    expect(uploadedRunHtml).toContain("Uploaded by a holder of the upload token");
+
+    await bindings().DB.batch([
+      bindings().DB.prepare("DELETE FROM task_results"),
+      bindings().DB.prepare("DELETE FROM runs"),
+    ]);
+    const empty = await SELF.fetch("https://evalbench.test/");
+    const emptyHtml = await empty.text();
+    expect(emptyHtml).toContain("No runs stored.");
+    expect(emptyHtml).toContain("The scripted sample runs are not both stored.");
+    expect(emptyHtml).not.toContain("Every stored run is mock");
+    expect(emptyHtml).not.toContain("The figures describe how the test harness behaved.");
+    expect(emptyHtml).not.toContain("These examples test the harness and cannot rank models.");
+    expect(liveModelCount(emptyHtml)).toBe(1);
+
+    await restoreSeededBoard();
+    await bindings().DB.prepare("DELETE FROM task_results WHERE run_id = ?").bind(INCOMPLETE).run();
+    await bindings().DB.prepare("DELETE FROM runs WHERE id = ?").bind(INCOMPLETE).run();
+    const missing = await SELF.fetch("https://evalbench.test/");
+    const missingHtml = await missing.text();
+    expect(missingHtml).toContain("The scripted sample runs are not both stored.");
+    expect(missingHtml).toContain(REFERENCE);
+    expect(missingHtml).toContain(INCOMPLETE);
+    expect(liveModelCount(missingHtml)).toBe(1);
+    expect(missingHtml).toContain(
+      "Every stored run is mock / scripted. These examples test the harness and cannot rank models.",
+    );
+    expect(missingHtml).not.toContain("The figures describe how the test harness behaved.");
+
+    await restoreSeededBoard();
   });
 });
 

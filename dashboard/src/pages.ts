@@ -24,11 +24,27 @@ function badges(run: { is_mock: number; is_sample: number }): Html {
   }`;
 }
 
-function harnessNote(scripted: boolean): Html {
+function harnessNote(scripted: boolean, repeatLiveModel = true): Html {
   return html`<div class="banner">
-    ${scripted ? html`<p>${NO_LIVE_MODEL}</p>` : ""}
+    ${scripted && repeatLiveModel ? html`<p>${NO_LIVE_MODEL}</p>` : ""}
     <p>${GRADING_NOTICE}</p>
   </div>`;
+}
+
+function overviewCollectionBanner(input: {
+  storedRuns: number;
+  mockRuns: number;
+  sampleRuns: number;
+}): string | null {
+  const banner = collectionHonesty(input);
+  if (!banner) return null;
+  if (input.mockRuns === input.storedRuns) {
+    if (input.sampleRuns === input.storedRuns) {
+      return "Every stored run is mock / scripted. These examples test the harness and cannot rank models.";
+    }
+    return "Every stored run is mock. Not every stored run is labeled scripted. The figures describe how the test harness behaved.";
+  }
+  return banner;
 }
 
 function notices(run: { is_mock: number; is_sample: number; uploader_note: string | null }): Html {
@@ -104,7 +120,7 @@ function sampleLead(comparison: RunComparison | null): Html {
       candidate <span class="mono">${SAMPLE_CANDIDATE_ID}</span> (mock / scripted, incomplete) on
       the same fixtures.
     </p>
-    ${harnessNote(true)}
+    ${harnessNote(true, false)}
     ${
       comparison
         ? caseTable("Cases that went from Passed to Failed.", regressed)
@@ -150,7 +166,7 @@ export function overviewPage(input: {
   comparison: RunComparison | null;
 }): string {
   const uploaded = input.storedRuns - input.mockRuns;
-  const banner = collectionHonesty({
+  const banner = overviewCollectionBanner({
     storedRuns: input.storedRuns,
     mockRuns: input.mockRuns,
     sampleRuns: input.sampleRuns,
@@ -493,10 +509,10 @@ export function comparePage(input: {
           </p>`
         : ""
     }
-    ${harnessNote(scriptedPair)}
+    ${harnessNote(scriptedPair, false)}
     <p class="note">
       A regression is a case that went from Passed to Failed, or a composite drop of at least 0.05.
-      The change is written in the table. Color is not the signal.
+      The Change column shows which tasks passed or failed.
     </p>
     ${
       input.comparison
