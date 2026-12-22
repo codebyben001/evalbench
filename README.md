@@ -116,18 +116,18 @@ Copy `.env.example` for the variable names. API keys stay on the host. The sandb
 
 Ten JavaScript tasks live in `tasks/`. Each fixture is wrong. The reference solution passes the hidden tests. `semver-compare` and `json-pointer` also have an incomplete solution so a second mock run can show regressions.
 
-| Task               | What the fixture gets wrong                        |
-| ------------------ | -------------------------------------------------- |
-| `paginate`         | Treats page as 0-indexed                           |
-| `parse-duration`   | Throws instead of parsing                          |
-| `retry-backoff`    | Retries too often, sleeps 0, ignores `shouldRetry` |
-| `csv-format`       | Does not quote fields the way RFC 4180 requires    |
-| `semver-compare`   | Ignores prerelease precedence                      |
-| `stable-dedupe`    | Keeps the last value instead of the first          |
-| `json-pointer`     | Does not unescape `~0` and `~1` in that order      |
-| `token-bucket`     | Floors elapsed time and does not cap the bucket    |
-| `html-escape`      | Escapes only `<` and `>`                           |
-| `interval-overlap` | Treats touching half-open endpoints as overlap     |
+| Task               | What the fixture gets wrong                                        |
+| ------------------ | ------------------------------------------------------------------ |
+| `paginate`         | Treats page as 0-indexed                                           |
+| `parse-duration`   | Throws instead of parsing                                          |
+| `retry-backoff`    | Retries too often, sleeps 0, ignores `shouldRetry`                 |
+| `csv-format`       | Does not quote fields the way RFC 4180 requires                    |
+| `semver-compare`   | Ignores prerelease precedence                                      |
+| `stable-dedupe`    | Keeps the last value instead of the first                          |
+| `json-pointer`     | Skips escape decoding. Decode `~1` to `/` first, then `~0` to `~`. |
+| `token-bucket`     | Floors elapsed time and does not cap the bucket                    |
+| `html-escape`      | Escapes only `<` and `>`                                           |
+| `interval-overlap` | Treats touching half-open endpoints as overlap                     |
 
 Hidden tests are withheld from the agent's workspace. During a run they are copied in only after the diff is captured, and a fixture that already contains `test/hidden` is rejected. Readers of this repository can see them. Grading then runs in the sandbox, apart from the agent. Real scores are not shown until isolated grading exists. The [fixture](#fixture) command above is the scripted sample, and it is not a real score.
 
