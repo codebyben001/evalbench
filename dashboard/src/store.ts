@@ -1,4 +1,6 @@
 import {
+  SAMPLE_BASELINE_ID,
+  SAMPLE_CANDIDATE_ID,
   buildLeaderboard,
   compareRuns,
   summarizeRun,
@@ -8,6 +10,16 @@ import {
   type RunComparison,
   type UploadPayload,
 } from "@evalbench/core";
+
+export const SAMPLE_UNAVAILABLE = "The scripted sample comparison is unavailable.";
+
+export function isSampleRunId(id: string): boolean {
+  return id === SAMPLE_BASELINE_ID || id === SAMPLE_CANDIDATE_ID;
+}
+
+function sampleIds(): [string, string] {
+  return [SAMPLE_BASELINE_ID, SAMPLE_CANDIDATE_ID];
+}
 
 export type RunRecord = {
   id: string;
@@ -69,16 +81,33 @@ export class StoreError extends Error {
 
 export async function counts(
   db: D1Database,
+  sampleOnly = false,
 ): Promise<{ storedRuns: number; mockRuns: number; sampleRuns: number; attempts: number }> {
-  const row = await db
-    .prepare(
-      `SELECT
+  const [baseline, candidate] = sampleIds();
+  const statement = sampleOnly
+    ? db
+        .prepare(
+          `SELECT
+             (SELECT COUNT(*) FROM runs WHERE id IN (?, ?) AND is_mock = 1) AS stored_runs,
+             (SELECT COUNT(*) FROM runs WHERE id IN (?, ?) AND is_mock = 1) AS mock_runs,
+             (SELECT COUNT(*) FROM runs WHERE id IN (?, ?) AND is_mock = 1 AND is_sample = 1) AS sample_runs,
+             (SELECT COUNT(*) FROM task_results t JOIN runs r ON r.id = t.run_id
+               WHERE r.id IN (?, ?) AND r.is_mock = 1) AS attempts`,
+        )
+        .bind(baseline, candidate, baseline, candidate, baseline, candidate, baseline, candidate)
+    : db.prepare(
+        `SELECT
          (SELECT COUNT(*) FROM runs) AS stored_runs,
          (SELECT COUNT(*) FROM runs WHERE is_mock = 1) AS mock_runs,
          (SELECT COUNT(*) FROM runs WHERE is_sample = 1) AS sample_runs,
          (SELECT COUNT(*) FROM task_results) AS attempts`,
-    )
-    .first<{ stored_runs: number; mock_runs: number; sample_runs: number; attempts: number }>();
+      );
+  const row = await statement.first<{
+    stored_runs: number;
+    mock_runs: number;
+    sample_runs: number;
+    attempts: number;
+  }>();
   return {
     storedRuns: row?.stored_runs ?? 0,
     mockRuns: row?.mock_runs ?? 0,
@@ -87,18 +116,45 @@ export async function counts(
   };
 }
 
-export async function listRuns(db: D1Database): Promise<RunRecord[]> {
+export async function listRuns(db: D1Database, sampleOnly = false): Promise<RunRecord[]> {
+  if (sampleOnly) {
+    const [baseline, candidate] = sampleIds();
+    const rows = await db
+      .prepare(
+        `SELECT * FROM runs WHERE id IN (?, ?) AND is_mock = 1
+         ORDER BY created_at DESC, id ASC LIMIT 200`,
+      )
+      .bind(baseline, candidate)
+      .all<RunRecord>();
+    return rows.results;
+  }
   const rows = await db
     .prepare("SELECT * FROM runs ORDER BY created_at DESC, id ASC LIMIT 200")
     .all<RunRecord>();
   return rows.results;
 }
 
-export async function getRun(db: D1Database, id: string): Promise<RunRecord | null> {
-  return db.prepare("SELECT * FROM runs WHERE id = ?").bind(id).first<RunRecord>();
+export async function getRun(
+  db: D1Database,
+  id: string,
+  sampleOnly = false,
+): Promise<RunRecord | null> {
+  if (sampleOnly && !isSampleRunId(id)) return null;
+  const run = await db.prepare("SELECT * FROM runs WHERE id = ?").bind(id).first<RunRecord>();
+  if (!run) return null;
+  if (sampleOnly && run.is_mock !== 1) return null;
+  return run;
 }
 
-export async function resultsForRun(db: D1Database, runId: string): Promise<ResultRecord[]> {
+export async function resultsForRun(
+  db: D1Database,
+  runId: string,
+  sampleOnly = false,
+): Promise<ResultRecord[]> {
+  if (sampleOnly) {
+    const run = await getRun(db, runId, true);
+    if (!run) return [];
+  }
   const rows = await db
     .prepare("SELECT * FROM task_results WHERE run_id = ? ORDER BY task_id ASC")
     .bind(runId)
@@ -109,10 +165,27 @@ export async function resultsForRun(db: D1Database, runId: string): Promise<Resu
 export async function resultsForTask(
   db: D1Database,
   taskId: string,
+  sampleOnly = false,
 ): Promise<(ResultRecord & RunRecord)[]> {
-  const rows = await db
-    .prepare(
-      `SELECT t.*, r.created_at, r.agent, r.model, r.variant, r.is_mock, r.is_sample, r.suite,
+  const [baseline, candidate] = sampleIds();
+  const rows = sampleOnly
+    ? await db
+        .prepare(
+          `SELECT t.*, r.created_at, r.agent, r.model, r.variant, r.is_mock, r.is_sample, r.suite,
+              r.label, r.uploader_note, r.task_count, r.passed_count, r.mean_pass_rate,
+              r.mean_composite, r.total_latency_ms, r.total_cost_usd, r.cost_unknown_count,
+              r.harness_version
+       FROM task_results t
+       JOIN runs r ON r.id = t.run_id
+       WHERE t.task_id = ? AND r.id IN (?, ?) AND r.is_mock = 1
+       ORDER BY r.created_at DESC
+       LIMIT 200`,
+        )
+        .bind(taskId, baseline, candidate)
+        .all<ResultRecord & RunRecord>()
+    : await db
+        .prepare(
+          `SELECT t.*, r.created_at, r.agent, r.model, r.variant, r.is_mock, r.is_sample, r.suite,
               r.label, r.uploader_note, r.task_count, r.passed_count, r.mean_pass_rate,
               r.mean_composite, r.total_latency_ms, r.total_cost_usd, r.cost_unknown_count,
               r.harness_version
@@ -121,35 +194,60 @@ export async function resultsForTask(
        WHERE t.task_id = ?
        ORDER BY r.created_at DESC
        LIMIT 200`,
-    )
-    .bind(taskId)
-    .all<ResultRecord & RunRecord>();
+        )
+        .bind(taskId)
+        .all<ResultRecord & RunRecord>();
   return rows.results;
 }
 
 export async function leaderboard(
   db: D1Database,
+  sampleOnly = false,
 ): Promise<{ board: Leaderboard; truncated: boolean }> {
-  const rows = await db
-    .prepare(
-      `SELECT r.agent, r.model, r.is_mock AS is_mock, r.id AS run_id, t.task_id,
+  const [baseline, candidate] = sampleIds();
+  const rows = sampleOnly
+    ? await db
+        .prepare(
+          `SELECT r.agent, r.model, r.is_mock AS is_mock, r.id AS run_id, t.task_id,
+              t.pass_rate, t.composite, t.latency_ms, t.cost_usd
+       FROM task_results t
+       JOIN runs r ON r.id = t.run_id
+       WHERE r.id IN (?, ?) AND r.is_mock = 1
+       ORDER BY r.created_at DESC
+       LIMIT 5001`,
+        )
+        .bind(baseline, candidate)
+        .all<{
+          agent: string;
+          model: string | null;
+          is_mock: number;
+          run_id: string;
+          task_id: string;
+          pass_rate: number;
+          composite: number;
+          latency_ms: number;
+          cost_usd: number | null;
+        }>()
+    : await db
+        .prepare(
+          `SELECT r.agent, r.model, r.is_mock AS is_mock, r.id AS run_id, t.task_id,
               t.pass_rate, t.composite, t.latency_ms, t.cost_usd
        FROM task_results t
        JOIN runs r ON r.id = t.run_id
        ORDER BY r.created_at DESC
        LIMIT 5001`,
-    )
-    .all<{
-      agent: string;
-      model: string | null;
-      is_mock: number;
-      run_id: string;
-      task_id: string;
-      pass_rate: number;
-      composite: number;
-      latency_ms: number;
-      cost_usd: number | null;
-    }>();
+        )
+        .all<{
+          agent: string;
+          model: string | null;
+          is_mock: number;
+          run_id: string;
+          task_id: string;
+          pass_rate: number;
+          composite: number;
+          latency_ms: number;
+          cost_usd: number | null;
+        }>();
   const truncated = rows.results.length > 5000;
   const attempts: AttemptRow[] = rows.results.slice(0, 5000).map((row) => ({
     agent: row.agent,
@@ -182,12 +280,25 @@ export async function compareStored(
   db: D1Database,
   baseId: string,
   candidateId: string,
+  sampleOnly = false,
 ): Promise<RunComparison> {
-  const [base, candidate] = await Promise.all([
-    resultsForRun(db, baseId),
-    resultsForRun(db, candidateId),
+  if (sampleOnly && (!isSampleRunId(baseId) || !isSampleRunId(candidateId))) {
+    throw new StoreError(404, "run not found");
+  }
+  const [baseRun, candidateRun] = await Promise.all([
+    getRun(db, baseId, sampleOnly),
+    getRun(db, candidateId, sampleOnly),
   ]);
-  if (base.length === 0 || candidate.length === 0) throw new StoreError(404, "run not found");
+  if (sampleOnly && (!baseRun || !candidateRun)) {
+    throw new StoreError(503, SAMPLE_UNAVAILABLE);
+  }
+  const [base, candidate] = await Promise.all([
+    resultsForRun(db, baseId, sampleOnly),
+    resultsForRun(db, candidateId, sampleOnly),
+  ]);
+  if (base.length === 0 || candidate.length === 0) {
+    throw new StoreError(sampleOnly ? 503 : 404, sampleOnly ? SAMPLE_UNAVAILABLE : "run not found");
+  }
   return compareRuns(base.map(toCompare), candidate.map(toCompare));
 }
 

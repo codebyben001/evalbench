@@ -110,6 +110,51 @@ function caseTable(caption: string, rows: TaskDelta[]): Html {
 }
 
 const sampleComparePath = `/compare?base=${SAMPLE_BASELINE_ID}&candidate=${SAMPLE_CANDIDATE_ID}`;
+const HOST_COMPARE_PROMPT = "Compare these two saved runs by task. Show regressions first.";
+
+function heldReason(taskId: string): string {
+  if (taskId === "json-pointer") {
+    return "Held because the incomplete mock skipped RFC 6901 unescape order and hidden tests failed after the reference passed.";
+  }
+  if (taskId === "semver-compare") {
+    return "Held because the incomplete mock ignored pre-release precedence and hidden tests failed after the reference passed.";
+  }
+  return "Held because a required case went from Passed to Failed.";
+}
+
+function heldTable(rows: TaskDelta[]): Html {
+  if (rows.length === 0) {
+    return html`<p class="note">No case went from Passed to Failed.</p>`;
+  }
+  return html`<div class="table-wrap">
+    <table>
+      <caption>
+        Changed tasks, prior and current outcomes, and why each is held.
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">Case</th>
+          <th scope="col">Baseline</th>
+          <th scope="col">Candidate</th>
+          <th scope="col">Change</th>
+          <th scope="col">Why held</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map(
+          (row) =>
+            html`<tr>
+              <th scope="row">${row.taskId}</th>
+              <td>${statusText(row.base.passed)}</td>
+              <td>${statusText(row.candidate.passed)}</td>
+              <td>${changeText(row)}</td>
+              <td>${heldReason(row.taskId)}</td>
+            </tr>`,
+        )}
+      </tbody>
+    </table>
+  </div>`;
+}
 
 function sampleLead(comparison: RunComparison | null): Html {
   const regressed = comparison?.shared.filter((row) => row.passRegressed) ?? [];
@@ -118,15 +163,22 @@ function sampleLead(comparison: RunComparison | null): Html {
     <p>
       Baseline <span class="mono">${SAMPLE_BASELINE_ID}</span> (mock / scripted, reference) against
       candidate <span class="mono">${SAMPLE_CANDIDATE_ID}</span> (mock / scripted, incomplete) on
-      the same fixtures.
+      the same fixtures. Stored samples are mock.
     </p>
     ${harnessNote(true, false)}
     ${
       comparison
-        ? caseTable("Cases that went from Passed to Failed.", regressed)
-        : html`<p class="note">The scripted sample runs are not both stored.</p>`
+        ? heldTable(regressed)
+        : html`<p class="note">The scripted sample comparison is unavailable.</p>`
     }
-    <p><a href="${sampleComparePath}">Comparison view</a></p>`;
+    <p><a href="${sampleComparePath}">Comparison view</a></p>
+    <p class="note">
+      For work in your host, ask: “${HOST_COMPARE_PROMPT}” Compare on the site install page handles
+      paired evidence. It does not import the runner or claim to run hidden tests.
+    </p>
+    <p class="note">
+      <a href="https://codebyben.dev/plugin">Compare on the verified site install page</a>
+    </p>`;
 }
 
 function runRow(run: RunRecord): Html {
@@ -164,6 +216,7 @@ export function overviewPage(input: {
   sampleRuns: number;
   attempts: number;
   comparison: RunComparison | null;
+  sampleBoard?: boolean;
 }): string {
   const uploaded = input.storedRuns - input.mockRuns;
   const banner = overviewCollectionBanner({
@@ -171,19 +224,23 @@ export function overviewPage(input: {
     mockRuns: input.mockRuns,
     sampleRuns: input.sampleRuns,
   });
+  const sampleBoard = input.sampleBoard === true;
   const body = html`
     ${sampleLead(input.comparison)} ${banner ? html`<div class="banner">${banner}</div>` : ""}
     ${
       input.storedRuns === 0
         ? html`<p class="note">
-            No runs stored. Apply the D1 migrations, including the sample migration, or upload a
-            JSONL result.
+            ${sampleBoard ? "The scripted sample comparison is unavailable." : "No runs stored."}
           </p>`
         : html`<section class="stats">
               <div class="stat"><span>Stored runs</span><b>${input.storedRuns}</b></div>
               <div class="stat"><span>Task attempts</span><b>${input.attempts}</b></div>
               <div class="stat"><span>Mock runs</span><b>${input.mockRuns}</b></div>
-              <div class="stat"><span>Uploaded runs</span><b>${uploaded}</b></div>
+              ${
+                sampleBoard
+                  ? ""
+                  : html`<div class="stat"><span>Uploaded runs</span><b>${uploaded}</b></div>`
+              }
             </section>
             <h2>Recent runs</h2>
             <div class="table-wrap">
@@ -208,14 +265,16 @@ export function overviewPage(input: {
   return page({ title: "Overview", active: "/", body });
 }
 
-export function runsPage(runs: RunRecord[], banner: string | null): string {
+export function runsPage(runs: RunRecord[], banner: string | null, sampleBoard = false): string {
   const body = html`
     <h1>Runs</h1>
     ${harnessNote(runs.length > 0 && runs.every((run) => run.is_mock === 1))}
     ${banner ? html`<div class="banner">${banner}</div>` : ""}
     ${
       runs.length === 0
-        ? html`<p class="note">No runs stored.</p>`
+        ? html`<p class="note">
+            ${sampleBoard ? "The scripted sample runs are unavailable." : "No runs stored."}
+          </p>`
         : html`<div class="table-wrap">
             <table>
               <thead>
@@ -454,7 +513,9 @@ export function leaderboardPage(input: {
   truncated: boolean;
   mockRuns: number;
   sampleRuns: number;
+  sampleBoard?: boolean;
 }): string {
+  const sampleBoard = input.sampleBoard === true;
   const body = html`
     <h1>Leaderboard</h1>
     <p class="lede">
@@ -463,8 +524,8 @@ export function leaderboardPage(input: {
     </p>
     ${input.banner ? html`<div class="banner">${input.banner}</div>` : ""}
     ${input.truncated ? html`<p class="note">Showing the latest 5000 attempts.</p>` : ""}
-    ${harnessNote(input.mock.length > 0 && input.uploaded.length === 0)}
-    ${groupTable("Uploaded runs", input.uploaded)}
+    ${harnessNote(input.mock.length > 0 && (sampleBoard || input.uploaded.length === 0))}
+    ${sampleBoard ? "" : groupTable("Uploaded runs", input.uploaded)}
     ${groupTable(mockGroupHeading(input.mockRuns, input.sampleRuns), input.mock)}
   `;
   return page({ title: "Leaderboard", active: "/leaderboard", body });
@@ -475,6 +536,7 @@ export function comparePage(input: {
   baseId: string | null;
   candidateId: string | null;
   comparison: RunComparison | null;
+  sampleBoard?: boolean;
 }): string {
   const option = (run: RunRecord, selected: string | null): Html => {
     const mark = run.id === selected ? raw(" selected") : raw("");
@@ -505,7 +567,7 @@ export function comparePage(input: {
         ? html`<p>
             Baseline <span class="mono">${SAMPLE_BASELINE_ID}</span> (mock / scripted, reference)
             against candidate <span class="mono">${SAMPLE_CANDIDATE_ID}</span> (mock / scripted,
-            incomplete) on the same fixtures.
+            incomplete) on the same fixtures. Stored samples are mock.
           </p>`
         : ""
     }
@@ -515,8 +577,19 @@ export function comparePage(input: {
       The Change column shows which tasks passed or failed.
     </p>
     ${
+      samplePair
+        ? html`<p class="note">
+              For work in your host, ask: “${HOST_COMPARE_PROMPT}” Compare on the site install page
+              handles paired evidence. It does not import the runner or claim to run hidden tests.
+            </p>
+            <p class="note">
+              <a href="https://codebyben.dev/plugin">Compare on the verified site install page</a>
+            </p>`
+        : ""
+    }
+    ${
       input.comparison
-        ? html`${caseTable("Cases that went from Passed to Failed.", regressed)}
+        ? html`${samplePair ? heldTable(regressed) : caseTable("Cases that went from Passed to Failed.", regressed)}
             <section class="stats">
               <div class="stat">
                 <span>Regressions</span><b>${input.comparison.regressionCount}</b>

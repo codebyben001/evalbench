@@ -6,6 +6,7 @@ interface __BaseEnv_Env {
 	UPLOAD_RATE_LIMIT: RateLimit;
 	UPLOAD_LIMIT_PER_HOUR: "30";
 	UPLOAD_GLOBAL_PER_HOUR: "120";
+	BOARD_MODE: string;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
