@@ -8,7 +8,7 @@ import {
 } from "@evalbench/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { handle } from "../src/index.js";
-import { consumeUpload } from "../src/store.js";
+import { consumeUpload, insertUpload } from "../src/store.js";
 
 const REFERENCE = "11111111-1111-4111-8111-111111111111";
 const INCOMPLETE = "22222222-2222-4222-8222-222222222222";
@@ -129,23 +129,35 @@ function payload(id: string, title = "Uploaded fixture"): UploadPayload {
   });
 }
 
+function privateEnv(overrides: Partial<Env> = {}): Env {
+  return { ...bindings(), BOARD_MODE: "private", ...overrides };
+}
+
 async function post(
   body: unknown,
   ip: string,
   headers: Record<string, string> = {},
+  env: Env = privateEnv(),
 ): Promise<Response> {
   const text = JSON.stringify(body);
-  return SELF.fetch("https://evalbench.test/api/runs", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "content-length": String(new TextEncoder().encode(text).byteLength),
-      authorization: "Bearer test-upload-token",
-      "cf-connecting-ip": ip,
-      ...headers,
-    },
-    body: text,
-  });
+  return handle(
+    new Request("https://evalbench-private.test/api/runs", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "content-length": String(new TextEncoder().encode(text).byteLength),
+        authorization: "Bearer test-upload-token",
+        "cf-connecting-ip": ip,
+        ...headers,
+      },
+      body: text,
+    }),
+    env,
+  );
+}
+
+async function privateGet(path: string): Promise<Response> {
+  return handle(new Request(`https://evalbench-private.test${path}`), privateEnv());
 }
 
 describe("seeded dashboard", () => {
@@ -172,12 +184,17 @@ describe("seeded dashboard", () => {
     expect(html).toContain(INCOMPLETE);
     expect(html).toContain("json-pointer");
     expect(html).toContain("semver-compare");
+    expect(html).toContain("Stored samples are mock.");
+    expect(html).toContain("Why held");
+    expect(html).toContain("Compare these two saved runs by task. Show regressions first.");
+    expect(html).toContain("https://codebyben.dev/plugin");
     expect(html).toContain(`href="/compare?base=${REFERENCE}&amp;candidate=${INCOMPLETE}"`);
     expect(html).toContain('<th scope="col">Case</th>');
     expect(html).toContain('<th scope="row">json-pointer</th>');
     expect(html).toContain(">mock</span>");
     expect(html).toContain(">scripted</span>");
     expect(html.toLowerCase()).not.toContain("state of the art");
+    expect(html).not.toContain("upload a JSONL");
   });
 
   it("labels the reference sample run and its pass count", async () => {
@@ -199,13 +216,12 @@ describe("seeded dashboard", () => {
     expect(html).toContain("json-pointer");
   });
 
-  it("keeps mock runs out of the uploaded leaderboard", async () => {
+  it("keeps the public leaderboard on the mock sample runs", async () => {
     const response = await SELF.fetch("https://evalbench.test/leaderboard");
     const html = await response.text();
-    expect(html).toContain("Uploaded runs");
-    expect(html).toContain("None stored.");
+    expect(html).not.toContain("Uploaded runs");
     expect(html).toContain("mock / scripted");
-    expect(html.indexOf("None stored.")).toBeLessThan(html.indexOf("<h2>mock / scripted</h2>"));
+    expect(html).toContain("<h2>mock / scripted</h2>");
   });
 
   it("detects regressions from the reference sample to the incomplete sample", async () => {
@@ -244,6 +260,8 @@ describe("seeded dashboard", () => {
     expect(html).toContain('<th scope="row">semver-compare</th>');
     expect(html).toContain("<td>Passed</td>");
     expect(html).toContain("<td>Failed</td>");
+    expect(html).toContain("Why held");
+    expect(html).toContain("https://codebyben.dev/plugin");
     expect(html).toContain("Regressions</span><b>2</b>");
     expect(html).toMatch(new RegExp(`value="${REFERENCE}"\\s+selected`));
     const seededOnly = await SELF.fetch(
@@ -339,9 +357,133 @@ describe("preview gate", () => {
   });
 });
 
+describe("sample board", () => {
+  const foreign = "55555555-5555-4555-8555-555555555501";
+
+  it("rejects uploads before reading the body or resolving credentials", async () => {
+    const before = await bindings()
+      .DB.prepare("SELECT COUNT(*) AS n FROM runs")
+      .first<{ n: number }>();
+    const tokenPresent = await SELF.fetch("https://evalbench.test/api/runs", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer test-upload-token",
+        "content-type": "application/json",
+        "content-length": "2",
+      },
+      body: "{}",
+    });
+    expect(tokenPresent.status).toBe(403);
+    const tokenBody = await tokenPresent.json<{ error: { code: string; message: string } }>();
+    expect(tokenBody.error.code).toBe("sample_board");
+    expect(tokenBody.error.message).toBe("The public sample board does not accept uploads");
+    const missingAuth = await SELF.fetch("https://evalbench.test/api/runs", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "not-json",
+    });
+    expect(missingAuth.status).toBe(403);
+    const after = await bindings()
+      .DB.prepare("SELECT COUNT(*) AS n FROM runs")
+      .first<{ n: number }>();
+    expect(after?.n).toBe(before?.n);
+  });
+
+  it("keeps only the two sample ids in every public output", async () => {
+    await restoreSeededBoard();
+    expect(await insertUpload(bindings().DB, payload(foreign))).toBe("created");
+    const listed = await SELF.fetch("https://evalbench.test/api/runs");
+    const listedBody = await listed.json<{ data: { id: string }[] }>();
+    expect(listedBody.data.map((run) => run.id).sort()).toEqual([REFERENCE, INCOMPLETE].sort());
+    const overview = await (await SELF.fetch("https://evalbench.test/")).text();
+    const runs = await (await SELF.fetch("https://evalbench.test/runs")).text();
+    const leaderboard = await (await SELF.fetch("https://evalbench.test/leaderboard")).text();
+    const compare = await (
+      await SELF.fetch(`https://evalbench.test/compare?base=${REFERENCE}&candidate=${INCOMPLETE}`)
+    ).text();
+    const task = await (await SELF.fetch("https://evalbench.test/tasks/paginate")).text();
+    const apiTask = await SELF.fetch("https://evalbench.test/api/tasks/paginate");
+    const apiTaskBody = await apiTask.json<{ data: { run_id: string }[] }>();
+    const board = await SELF.fetch("https://evalbench.test/api/leaderboard");
+    const boardText = await board.text();
+    for (const output of [overview, runs, leaderboard, compare, task, boardText]) {
+      expect(output).not.toContain(foreign);
+      expect(output).not.toContain(foreign.slice(0, 8));
+    }
+    expect(
+      apiTaskBody.data.every((row) => row.run_id === REFERENCE || row.run_id === INCOMPLETE),
+    ).toBe(true);
+    expect(overview).toContain("Stored runs</span><b>2</b>");
+    const hidden = await SELF.fetch(`https://evalbench.test/runs/${foreign}`);
+    expect(hidden.status).toBe(404);
+    const hiddenApi = await SELF.fetch(`https://evalbench.test/api/runs/${foreign}`);
+    expect(hiddenApi.status).toBe(404);
+    const foreignCompare = await SELF.fetch(
+      `https://evalbench.test/api/compare?base=${REFERENCE}&candidate=${foreign}`,
+    );
+    expect(foreignCompare.status).toBe(404);
+    await restoreSeededBoard();
+  });
+
+  it("does not fabricate a comparison when a seed is missing", async () => {
+    await restoreSeededBoard();
+    await bindings().DB.prepare("DELETE FROM task_results WHERE run_id = ?").bind(INCOMPLETE).run();
+    await bindings().DB.prepare("DELETE FROM runs WHERE id = ?").bind(INCOMPLETE).run();
+    const overview = await SELF.fetch("https://evalbench.test/");
+    const overviewHtml = await overview.text();
+    expect(overviewHtml).toContain("The scripted sample comparison is unavailable.");
+    expect(overviewHtml).not.toContain("Regressions</span><b>2</b>");
+    const compare = await SELF.fetch(
+      `https://evalbench.test/compare?base=${REFERENCE}&candidate=${INCOMPLETE}`,
+    );
+    expect(compare.status).toBe(503);
+    expect(await compare.text()).toContain("The scripted sample comparison is unavailable.");
+    const api = await SELF.fetch(
+      `https://evalbench.test/api/compare?base=${REFERENCE}&candidate=${INCOMPLETE}`,
+    );
+    expect(api.status).toBe(503);
+    const apiBody = await api.json<{ error: { message: string } }>();
+    expect(apiBody.error.message).toBe("The scripted sample comparison is unavailable.");
+    await restoreSeededBoard();
+  });
+
+  it("treats a seed without mock provenance as unavailable", async () => {
+    await restoreSeededBoard();
+    await bindings().DB.prepare("UPDATE runs SET is_mock = 0 WHERE id = ?").bind(INCOMPLETE).run();
+    const detail = await SELF.fetch(`https://evalbench.test/runs/${INCOMPLETE}`);
+    expect(detail.status).toBe(404);
+    const compare = await SELF.fetch(
+      `https://evalbench.test/api/compare?base=${REFERENCE}&candidate=${INCOMPLETE}`,
+    );
+    expect(compare.status).toBe(503);
+    await restoreSeededBoard();
+  });
+
+  it("keeps the public hostname in sample mode even if BOARD_MODE is private", async () => {
+    await restoreSeededBoard();
+    expect(await insertUpload(bindings().DB, payload(foreign))).toBe("created");
+    const env = privateEnv();
+    const upload = await handle(
+      new Request("https://evalbench.codebyben.dev/api/runs", {
+        method: "POST",
+        headers: { authorization: "Bearer test-upload-token" },
+      }),
+      env,
+    );
+    expect(upload.status).toBe(403);
+    const listed = await handle(new Request("https://evalbench.codebyben.dev/api/runs"), env);
+    const body = await listed.json<{ data: { id: string }[] }>();
+    expect(body.data.map((run) => run.id).sort()).toEqual([REFERENCE, INCOMPLETE].sort());
+    await restoreSeededBoard();
+  });
+});
+
 describe("uploads", () => {
   it("rejects a missing or wrong token and a mock run that denies isMock", async () => {
-    const missing = await SELF.fetch("https://evalbench.test/api/runs", { method: "POST" });
+    const missing = await handle(
+      new Request("https://evalbench-private.test/api/runs", { method: "POST" }),
+      privateEnv(),
+    );
     expect(missing.status).toBe(401);
     const wrong = await post(payload("33333333-3333-4333-8333-333333333301"), "203.0.113.11", {
       authorization: "Bearer not-the-token",
@@ -365,31 +507,31 @@ describe("uploads", () => {
     expect(again.status).toBe(200);
     const body = await again.json<{ data: { deduped: boolean } }>();
     expect(body.data.deduped).toBe(true);
-    const page = await SELF.fetch(`https://evalbench.test/runs/${id}`);
+    const page = await privateGet(`/runs/${id}`);
     const html = await page.text();
     expect(html).toContain("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;");
     expect(html).not.toContain("<script>alert");
     expect(html).toContain(MOCK_UPLOAD_NOTICE);
     expect(html).not.toContain(MOCK_AGENT_NOTICE);
     expect(html).not.toContain(">scripted</span>");
-    const overview = await SELF.fetch("https://evalbench.test/");
+    const overview = await privateGet("/");
     const overviewHtml = await overview.text();
     expect(overviewHtml).toContain("Not every stored run is labeled scripted.");
     expect(overviewHtml).toContain("The figures describe how the test harness behaved.");
     expect(overviewHtml).not.toContain("Every stored run is mock / scripted.");
     expect(overviewHtml).not.toContain("These examples test the harness and cannot rank models.");
     expect(liveModelCount(overviewHtml)).toBe(1);
-    const leaderboard = await SELF.fetch("https://evalbench.test/leaderboard");
-    expect(await leaderboard.text()).toContain("<h2>mock</h2>");
+    const leaderboard = await privateGet("/leaderboard");
+    const leaderboardHtml = await leaderboard.text();
+    expect(leaderboardHtml).toContain("<h2>mock</h2>");
+    expect(leaderboardHtml).toContain("Uploaded runs");
     const cli = payload("33333333-3333-4333-8333-333333333311");
     cli.run.agent = "cli";
     cli.run.isMock = false;
     cli.run.variant = null;
     const cliResponse = await post(cli, "203.0.113.18");
     expect(cliResponse.status).toBe(201);
-    const cliPage = await SELF.fetch(
-      "https://evalbench.test/runs/33333333-3333-4333-8333-333333333311",
-    );
+    const cliPage = await privateGet("/runs/33333333-3333-4333-8333-333333333311");
     expect(await cliPage.text()).toContain("Uploaded by a holder of the upload token");
     const conflict = payload(id);
     const original = conflict.results[0];
@@ -425,9 +567,9 @@ describe("uploads", () => {
   });
 
   it("reports uploads disabled when the secret is unset", async () => {
-    const disabled = { ...bindings(), UPLOAD_TOKEN: undefined };
+    const disabled = privateEnv({ UPLOAD_TOKEN: undefined });
     const response = await handle(
-      new Request("https://evalbench.test/api/runs", {
+      new Request("https://evalbench-private.test/api/runs", {
         method: "POST",
         headers: { authorization: "Bearer test-upload-token", "cf-connecting-ip": "203.0.113.50" },
       }),
@@ -437,12 +579,11 @@ describe("uploads", () => {
   });
 
   it("returns the platform limiter response before touching the body", async () => {
-    const limited = {
-      ...bindings(),
+    const limited = privateEnv({
       UPLOAD_RATE_LIMIT: { limit: () => Promise.resolve({ success: false }) },
-    };
+    });
     const response = await handle(
-      new Request("https://evalbench.test/api/runs", {
+      new Request("https://evalbench-private.test/api/runs", {
         method: "POST",
         headers: { "cf-connecting-ip": "203.0.113.51" },
       }),
@@ -487,7 +628,7 @@ describe("sample notice states", () => {
 
     const mixedId = "44444444-4444-4444-8444-444444444401";
     expect((await post(payload(mixedId), "203.0.113.61")).status).toBe(201);
-    const mixed = await SELF.fetch("https://evalbench.test/");
+    const mixed = await privateGet("/");
     const mixedHtml = await mixed.text();
     expect(liveModelCount(mixedHtml)).toBe(1);
     expect(mixedHtml).toContain(
@@ -495,17 +636,21 @@ describe("sample notice states", () => {
     );
     expect(mixedHtml).not.toContain("Every stored run is mock / scripted.");
     expect(mixedHtml).not.toContain("These examples test the harness and cannot rank models.");
-    const mixedRun = await SELF.fetch(`https://evalbench.test/runs/${mixedId}`);
+    const mixedRun = await privateGet(`/runs/${mixedId}`);
     const mixedRunHtml = await mixedRun.text();
     expect(mixedRunHtml).toContain(">mock</span>");
     expect(mixedRunHtml).not.toContain(">scripted</span>");
+    const publicMixed = await SELF.fetch("https://evalbench.test/");
+    const publicMixedHtml = await publicMixed.text();
+    expect(publicMixedHtml).not.toContain(mixedId);
+    expect(publicMixedHtml).toContain("Every stored run is mock / scripted.");
 
     const uploaded = payload("44444444-4444-4444-8444-444444444402");
     uploaded.run.agent = "cli";
     uploaded.run.isMock = false;
     uploaded.run.variant = null;
     expect((await post(uploaded, "203.0.113.62")).status).toBe(201);
-    const withUpload = await SELF.fetch("https://evalbench.test/");
+    const withUpload = await privateGet("/");
     const withUploadHtml = await withUpload.text();
     expect(withUploadHtml).toContain(
       "Mock runs are listed apart from uploaded runs. Not every mock run is labeled scripted.",
@@ -514,13 +659,15 @@ describe("sample notice states", () => {
     expect(withUploadHtml).not.toContain("The figures describe how the test harness behaved.");
     expect(withUploadHtml).not.toContain("These examples test the harness and cannot rank models.");
     expect(withUploadHtml).not.toContain("Every stored run is mock / scripted.");
-    const uploadedRun = await SELF.fetch(
-      "https://evalbench.test/runs/44444444-4444-4444-8444-444444444402",
-    );
+    const uploadedRun = await privateGet("/runs/44444444-4444-4444-8444-444444444402");
     const uploadedRunHtml = await uploadedRun.text();
     expect(uploadedRunHtml).toContain(">uploaded</span>");
     expect(uploadedRunHtml).not.toContain(">scripted</span>");
     expect(uploadedRunHtml).toContain("Uploaded by a holder of the upload token");
+    const publicUpload = await SELF.fetch(
+      "https://evalbench.test/runs/44444444-4444-4444-8444-444444444402",
+    );
+    expect(publicUpload.status).toBe(404);
 
     await bindings().DB.batch([
       bindings().DB.prepare("DELETE FROM task_results"),
@@ -528,8 +675,7 @@ describe("sample notice states", () => {
     ]);
     const empty = await SELF.fetch("https://evalbench.test/");
     const emptyHtml = await empty.text();
-    expect(emptyHtml).toContain("No runs stored.");
-    expect(emptyHtml).toContain("The scripted sample runs are not both stored.");
+    expect(emptyHtml).toContain("The scripted sample comparison is unavailable.");
     expect(emptyHtml).not.toContain("Every stored run is mock");
     expect(emptyHtml).not.toContain("The figures describe how the test harness behaved.");
     expect(emptyHtml).not.toContain("These examples test the harness and cannot rank models.");
@@ -540,7 +686,7 @@ describe("sample notice states", () => {
     await bindings().DB.prepare("DELETE FROM runs WHERE id = ?").bind(INCOMPLETE).run();
     const missing = await SELF.fetch("https://evalbench.test/");
     const missingHtml = await missing.text();
-    expect(missingHtml).toContain("The scripted sample runs are not both stored.");
+    expect(missingHtml).toContain("The scripted sample comparison is unavailable.");
     expect(missingHtml).toContain(REFERENCE);
     expect(missingHtml).toContain(INCOMPLETE);
     expect(liveModelCount(missingHtml)).toBe(1);

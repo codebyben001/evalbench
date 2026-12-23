@@ -4,17 +4,13 @@
 
 This tool has one job on the [release path](https://codebyben.dev/path): Hold a candidate that regresses on hidden tests. Before it: Hold grades the release patches. After it: a person decides whether the migration may ship. The samples are scripted. The published sample is a scripted fixture. The local sandbox is not isolation. No live model was scored. The combined command is `node catalog/release-path.mjs` in the codebyben.dev repository.
 
-evalbench runs a coding agent against a declarative task, in a sandbox, and keeps the score.
+The active product is one skill from `codebyben001/codebyben.dev`. For a new task, open Compare on the [verified site install page](https://codebyben.dev/plugin). Ask: “Compare these two saved runs by task. Show regressions first.” The site skill handles paired evidence. It does not import the runner, claim to run hidden tests, start this repository, upload the person’s work here, or require this checkout. Skills deliver instructions and bundled static resources. They do not install a CLI, provision a Worker or run a checkout. Public marketplace commands still install v1 until a separately approved release. Do not treat v2 as already live.
 
-A task is a fixture repository, an instruction, hidden tests, and a rubric. The runner executes one of several agent adapters, diffs the workspace before the hidden tests are applied, and records pass rate, diff size, tokens, cost, latency, and an optional judge. Results are JSONL. A Cloudflare Worker stores uploads in D1 and renders a dashboard: leaderboards, per-task drill-down, run comparison, and regression detection.
-
-The board at [evalbench.codebyben.dev](https://evalbench.codebyben.dev) stores three mock runs. The seeded pair stays labeled **mock** / **scripted**: `11111111-1111-4111-8111-111111111111` (reference) and `22222222-2222-4222-8222-222222222222` (incomplete). Run `4849bd12-2e43-4ed2-8190-3232a72ba63a` is labeled **mock**. The scripted badge is absent on that run. The live overview banner says every stored run is mock, and that not every stored run is labeled scripted. The live run page for that mock says this run is not labeled scripted. No live model was scored.
-
-Deployed commit: `acc633b`. Workers Builds published that commit. Dashboard source labels a mock run without the sample flag as mock, and it says every stored run is mock / scripted only when every stored run has the scripted badge. The live board shows those labels.
+Source for this repository stays at [github.com/codebyben001/evalbench](https://github.com/codebyben001/evalbench). Keep these pages reachable: [codebyben.dev/plugin](https://codebyben.dev/plugin), [codebyben.dev/evalbench](https://codebyben.dev/evalbench), [codebyben.dev/docs/evalbench](https://codebyben.dev/docs/evalbench), [codebyben.dev/agents/evalbench](https://codebyben.dev/agents/evalbench), [evalbench.codebyben.dev](https://evalbench.codebyben.dev), and the [seeded comparison](https://evalbench.codebyben.dev/compare?base=11111111-1111-4111-8111-111111111111&candidate=22222222-2222-4222-8222-222222222222).
 
 ## Sample comparison
 
-Baseline `11111111-1111-4111-8111-111111111111` (mock / scripted, reference) against candidate `22222222-2222-4222-8222-222222222222` (mock / scripted, incomplete) on the same fixtures. Two cases go from Passed to Failed: `json-pointer` and `semver-compare`.
+Baseline `11111111-1111-4111-8111-111111111111` (mock / scripted, reference) against candidate `22222222-2222-4222-8222-222222222222` (mock / scripted, incomplete) on the same fixtures. Two cases go from Passed to Failed: `json-pointer` and `semver-compare`. `json-pointer` is held because the incomplete mock skipped RFC 6901 unescape order. `semver-compare` is held because the incomplete mock ignored pre-release precedence. Stored samples are mock.
 
 Comparison view: `/compare?base=11111111-1111-4111-8111-111111111111&candidate=22222222-2222-4222-8222-222222222222`
 
@@ -22,11 +18,11 @@ The table writes `Passed` and `Failed` in text. Color is not the signal.
 
 Hidden tests are withheld from the agent's workspace. Grading runs in the sandbox after the agent finishes. Real scores are not shown until isolated grading exists.
 
-<a id="fixture"></a>
+The public hostname always uses sample mode. Source then lists only those two mock seed runs on HTML and JSON routes, including direct-id lookups. Extra stored rows stay in the database and are not shown. A missing seed yields a clear unavailable response. The board does not fall back to another run and does not mutate stored data. This source change is not a production switch. A person decides production. Passing checks grant no release authority.
 
-## Fixture
+## Reproduce the example
 
-One command reruns both scripted mock agents on the local sandbox and prints the comparison. It does not call a model. The local sandbox is a working directory, not the isolation boundary, so this output is not a real score.
+One command reruns both scripted mock agents and prints the comparison. It does not call a model. The local sandbox is a working directory, not the isolation boundary, so this output is not a real score.
 
 ```bash
 pnpm fixture
@@ -77,16 +73,16 @@ flowchart LR
   runner --> sandbox["Sandbox"]
   sandbox --> scorer["Scorer"]
   scorer --> jsonl["JSONL"]
-  jsonl --> upload["Authenticated upload"]
-  upload --> d1[("D1")]
+  jsonl --> privateUpload["Private authenticated upload"]
+  privateUpload --> d1[("D1")]
   d1 --> board["Workers dashboard"]
 ```
 
 Details, including the Cloudflare Sandbox option, are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Quickstart
+## Existing integrations
 
-Requires Node 22 and pnpm 10.
+Requires Node 22 and pnpm 10. These commands are for an existing checkout. A new Compare task does not need them.
 
 ```bash
 pnpm install
@@ -101,12 +97,14 @@ pnpm db:setup
 pnpm dev:dashboard
 ```
 
-`pnpm db:setup` applies the D1 migrations locally, including the mock sample. The dev server then serves the same board the deployment serves.
+`pnpm db:setup` applies the D1 migrations locally, including the mock sample. The local dashboard defaults to `BOARD_MODE=sample`.
 
-Upload uses an environment variable, not a flag:
+A separately operated private origin may set `BOARD_MODE=private`. Private operators keep authenticated uploads. The public hostname `evalbench.codebyben.dev` stays in sample mode even if that var is set.
+
+Upload uses an environment variable, not a flag, and only against a private origin:
 
 ```bash
-EVALBENCH_UPLOAD_TOKEN=... EVALBENCH_UPLOAD_ENDPOINT=https://evalbench.codebyben.dev \
+EVALBENCH_UPLOAD_TOKEN=... EVALBENCH_UPLOAD_ENDPOINT=https://private-evalbench.example \
   pnpm evalbench -- upload /tmp/evalbench.jsonl
 ```
 
@@ -129,7 +127,7 @@ Ten JavaScript tasks live in `tasks/`. Each fixture is wrong. The reference solu
 | `html-escape`      | Escapes only `<` and `>`                                           |
 | `interval-overlap` | Treats touching half-open endpoints as overlap                     |
 
-Hidden tests are withheld from the agent's workspace. During a run they are copied in only after the diff is captured, and a fixture that already contains `test/hidden` is rejected. Readers of this repository can see them. Grading then runs in the sandbox, apart from the agent. Real scores are not shown until isolated grading exists. The [fixture](#fixture) command above is the scripted sample, and it is not a real score.
+Hidden tests are withheld from the agent's workspace. During a run they are copied in only after the diff is captured, and a fixture that already contains `test/hidden` is rejected. Readers of this repository can see them. Grading then runs in the sandbox, apart from the agent. Real scores are not shown until isolated grading exists. The [fixture](#reproduce-the-example) command above is the scripted sample, and it is not a real score.
 
 ## Scoring
 
@@ -156,38 +154,39 @@ The default judge is the mock judge when the agent is mock, and no judge otherwi
 
 ## Dashboard
 
-Server-rendered HTML, no client JavaScript. The overview leads with the scripted sample comparison. Other pages: runs, a run with cases and the patch, a task across runs, a leaderboard split into uploaded and mock, and compare. The mock table is headed mock / scripted when every mock run is seeded. Every mock run is labeled mock. Every seeded run is also labeled scripted. A mock upload without the sample flag is labeled mock. The collection banner says every stored run is mock / scripted only when every stored run has the scripted badge. The live board also stores one mock run without the scripted badge. The pages state: No live model was scored.
+Server-rendered HTML, no client JavaScript. `BOARD_MODE` defaults to `sample`. The overview leads with the two changed task ids, prior and current outcomes, and why each is held. Other pages: runs, a run with cases and the patch, a task across runs, a leaderboard of the mock sample, and compare. Every listed sample is labeled mock. Seeded runs are also labeled scripted. The pages state: No live model was scored.
 
-`POST /api/runs` requires `Authorization: Bearer` matching the `UPLOAD_TOKEN` secret. The body is validated against the same schema the runner writes. A mock agent with `isMock: false` is rejected. Clients cannot set the sample flag. Reads are public. Public routes are rate-limited, and uploads also have a per-address and global hourly counter in D1.
+In sample mode, `POST /api/runs` is rejected before the request body is read or credentials are resolved. A token cannot enable public uploads. On a private origin, `POST /api/runs` requires `Authorization: Bearer` matching the `UPLOAD_TOKEN` secret. The body is validated against the same schema the runner writes. A mock agent with `isMock: false` is rejected. Clients cannot set the sample flag. Public routes are rate-limited. Private uploads also have a per-address and global hourly counter in D1.
 
 ## Design decisions
 
 - One TypeScript codebase for the scorer and the dashboard, so the formula cannot drift between them.
 - API agents have no shell. The harness runs the tests. A shell tool would make the hidden tests readable and the network policy optional.
-- The local sandbox is opt-in and prints a warning. Docker is the default isolation: no network, 512 MB, one CPU, 128 processes, all capabilities dropped, read-only root, a tmpfs on `/tmp`, and the workspace mounted for the host user.
+- The local sandbox is opt-in and prints a warning. It is not isolation. Docker is the default isolated path a contributor can run: no network, 512 MB, one CPU, 128 processes, all capabilities dropped, read-only root, a tmpfs on `/tmp`, and the workspace mounted for the host user.
 - No bundled model prices. A wrong price is worse than a null cost.
 - The sample is produced by `pnpm sample` and committed as JSONL plus a D1 migration. The dashboard does not write on GET.
 - The production `database_id` in git is the nil UUID. `scripts/setup-d1.sh` writes the real id into an untracked deploy config. The `preview` environment pins the existing `evalbench` database.
+- Public evidence stays bounded to the two mock seeds. Private uploads remain a separate path. No database migration or production cleanup is part of this change.
 
 ## Deploy
 
-Workers Builds publishes main. The Worker named `evalbench` serves `evalbench.codebyben.dev`.
+Workers Builds publishes main. The Worker named `evalbench` serves `evalbench.codebyben.dev`. Do not merge, deploy or publish from this change unless the repository owner later requests that exact action after reviewing proof.
 
 The custom domain route requires the `codebyben.dev` zone on that account. `https://evalbench.codebyben.dev` currently serves the board.
 
-After the first deploy, set the upload secret out of band:
+`BOARD_MODE` is `sample` by default. The public hostname always uses sample mode. After a private origin is operated separately, set the upload secret out of band:
 
 ```bash
 pnpm --dir dashboard exec wrangler secret put UPLOAD_TOKEN
 ```
 
-Until that secret exists, uploads return 503 and the seeded sample still renders.
+Until that secret exists on a private origin, private uploads return 503. The seeded sample still renders in sample mode without that secret.
 
 Resources: Worker `evalbench`, D1 database `evalbench`, rate-limit namespaces `1001` (reads, 120 per 60 seconds) and `1002` (uploads, 15 per 60 seconds). The platform limits are approximate and per location. The D1 counters are 30 uploads per address per hour and 120 globally, both configurable as Worker vars.
 
 ## Preview
 
-The Wrangler environment `preview` publishes Worker `evalbench-preview` on `workers.dev`. It has no route and no custom domain. Its `DB` binding is the existing D1 database `evalbench` (`071e8735-bec3-4177-ba18-1a698db64220`).
+The Wrangler environment `preview` publishes Worker `evalbench-preview` on `workers.dev`. It has no route and no custom domain. Its `DB` binding is the existing D1 database `evalbench` (`071e8735-bec3-4177-ba18-1a698db64220`). Preview stays in sample mode.
 
 Seed that database with the scripted sample. The migration is idempotent (`INSERT OR IGNORE`), and Wrangler applies each migration once:
 
@@ -195,7 +194,7 @@ Seed that database with the scripted sample. The migration is idempotent (`INSER
 pnpm --dir dashboard exec wrangler d1 migrations apply evalbench --remote --env preview
 ```
 
-After that seed, and with no other runs stored, the comparison view is `/compare?base=11111111-1111-4111-8111-111111111111&candidate=22222222-2222-4222-8222-222222222222`.
+After that seed, the comparison view is `/compare?base=11111111-1111-4111-8111-111111111111&candidate=22222222-2222-4222-8222-222222222222`.
 
 Check the bundle without deploying:
 
@@ -204,6 +203,8 @@ pnpm --dir dashboard exec wrangler deploy --dry-run --env preview
 ```
 
 When the secret `PREVIEW_PASSWORD` is set, every request requires HTTP Basic Auth as user `preview`. The password is compared in constant time. Responses then send `X-Robots-Tag: noindex, nofollow`. Set the secret with `pnpm --dir dashboard exec wrangler secret put PREVIEW_PASSWORD --env preview`. When the secret is unset, the gate is off. While it is on, the `Authorization` header is the Basic credential, so a bearer upload cannot share that request.
+
+Published samples are invented and scripted. No live model was scored. The migration stays BLOCK because its checkpoint is stale. A person decides production.
 
 ## License
 

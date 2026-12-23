@@ -19,6 +19,7 @@ import {
   taskPage,
 } from "./pages.js";
 import {
+  SAMPLE_UNAVAILABLE,
   StoreError,
   compareStored,
   consumeUpload,
@@ -33,6 +34,12 @@ import {
 
 const TASK_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PUBLIC_HOSTNAME = "evalbench.codebyben.dev";
+
+function sampleMode(request: Request, env: Env): boolean {
+  if (new URL(request.url).hostname.toLowerCase() === PUBLIC_HOSTNAME) return true;
+  return env.BOARD_MODE !== "private";
+}
 
 function previewEnabled(env: Env): boolean {
   return typeof env.PREVIEW_PASSWORD === "string" && env.PREVIEW_PASSWORD.length > 0;
@@ -186,6 +193,18 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
   const write = request.method === "POST" && path === "/api/runs";
   if (request.method !== "GET" && !write)
     return json({ ok: false, error: { code: "method", message: "Method not allowed" } }, 405);
+  if (write && sampleMode(request, env)) {
+    return json(
+      {
+        ok: false,
+        error: {
+          code: "sample_board",
+          message: "The public sample board does not accept uploads",
+        },
+      },
+      403,
+    );
+  }
   const blocked = await limited(request, env, write);
   if (blocked) return blocked;
   try {
@@ -301,37 +320,44 @@ async function upload(request: Request, env: Env): Promise<Response> {
 async function read(request: Request, env: Env, path: string, url: URL): Promise<Response> {
   if (request.method !== "GET")
     return json({ ok: false, error: { code: "method", message: "Method not allowed" } }, 405);
+  const sampleOnly = sampleMode(request, env);
   if (path === "/health") {
     await env.DB.prepare("SELECT 1 AS ok").first();
     return json({ ok: true });
   }
   if (path === "/api/runs") {
-    const runs = await listRuns(env.DB);
+    const runs = await listRuns(env.DB, sampleOnly);
     return json({ ok: true, data: runs });
   }
   if (path === "/api/leaderboard") {
-    const data = await leaderboard(env.DB);
+    const data = await leaderboard(env.DB, sampleOnly);
     return json({ ok: true, data });
   }
-  if (path === "/api/compare") return compareResponse(env, url, true);
+  if (path === "/api/compare") return compareResponse(env, url, true, sampleOnly);
   const runMatch = /^\/api\/runs\/([^/]+)$/.exec(path);
-  if (runMatch?.[1]) return runResponse(env, runMatch[1], true);
+  if (runMatch?.[1]) return runResponse(env, runMatch[1], true, sampleOnly);
   const taskMatch = /^\/api\/tasks\/([^/]+)$/.exec(path);
-  if (taskMatch?.[1]) return taskResponse(env, taskMatch[1], true);
+  if (taskMatch?.[1]) return taskResponse(env, taskMatch[1], true, sampleOnly);
   if (path === "/") {
     const [stats, runs, comparison] = await Promise.all([
-      counts(env.DB),
-      listRuns(env.DB),
-      sampleComparison(env),
+      counts(env.DB, sampleOnly),
+      listRuns(env.DB, sampleOnly),
+      sampleComparison(env, sampleOnly),
     ]);
-    return htmlResponse(overviewPage({ runs, comparison, ...stats }));
+    return htmlResponse(overviewPage({ runs, comparison, sampleBoard: sampleOnly, ...stats }));
   }
   if (path === "/runs") {
-    const [stats, runs] = await Promise.all([counts(env.DB), listRuns(env.DB)]);
-    return htmlResponse(runsPage(runs, collectionHonesty(stats)));
+    const [stats, runs] = await Promise.all([
+      counts(env.DB, sampleOnly),
+      listRuns(env.DB, sampleOnly),
+    ]);
+    return htmlResponse(runsPage(runs, collectionHonesty(stats), sampleOnly));
   }
   if (path === "/leaderboard") {
-    const [stats, data] = await Promise.all([counts(env.DB), leaderboard(env.DB)]);
+    const [stats, data] = await Promise.all([
+      counts(env.DB, sampleOnly),
+      leaderboard(env.DB, sampleOnly),
+    ]);
     return htmlResponse(
       leaderboardPage({
         uploaded: data.board.uploaded,
@@ -340,14 +366,15 @@ async function read(request: Request, env: Env, path: string, url: URL): Promise
         truncated: data.truncated,
         mockRuns: stats.mockRuns,
         sampleRuns: stats.sampleRuns,
+        sampleBoard: sampleOnly,
       }),
     );
   }
-  if (path === "/compare") return compareResponse(env, url, false);
+  if (path === "/compare") return compareResponse(env, url, false, sampleOnly);
   const runPageMatch = /^\/runs\/([^/]+)$/.exec(path);
-  if (runPageMatch?.[1]) return runResponse(env, runPageMatch[1], false);
+  if (runPageMatch?.[1]) return runResponse(env, runPageMatch[1], false, sampleOnly);
   const taskPageMatch = /^\/tasks\/([^/]+)$/.exec(path);
-  if (taskPageMatch?.[1]) return taskResponse(env, taskPageMatch[1], false);
+  if (taskPageMatch?.[1]) return taskResponse(env, taskPageMatch[1], false, sampleOnly);
   return htmlResponse(messagePage("Not found", "That page is not on this dashboard.", ""), 404);
 }
 
@@ -365,37 +392,52 @@ function badId(message: string, asJson: boolean): Response {
     : htmlResponse(messagePage("Bad id", message, ""), 400);
 }
 
-async function runResponse(env: Env, id: string, asJson: boolean): Promise<Response> {
+async function runResponse(
+  env: Env,
+  id: string,
+  asJson: boolean,
+  sampleOnly: boolean,
+): Promise<Response> {
   if (!RUN_ID.test(id)) return badId("Run id must be a UUID", asJson);
-  const run = await getRun(env.DB, id);
+  const run = await getRun(env.DB, id, sampleOnly);
   if (!run) {
     return asJson
       ? json({ ok: false, error: { code: "not_found", message: "Run not found" } }, 404)
       : htmlResponse(messagePage("Run not found", "No stored run uses that id.", ""), 404);
   }
-  const results = await resultsForRun(env.DB, id);
+  const results = await resultsForRun(env.DB, id, sampleOnly);
   if (asJson) return json({ ok: true, data: { run, results } });
   return htmlResponse(runPage(run, results));
 }
 
-async function taskResponse(env: Env, id: string, asJson: boolean): Promise<Response> {
+async function taskResponse(
+  env: Env,
+  id: string,
+  asJson: boolean,
+  sampleOnly: boolean,
+): Promise<Response> {
   const taskId = safeDecode(id);
   if (!taskId || !TASK_ID.test(taskId)) return badId("Task id is not valid", asJson);
-  const rows = await resultsForTask(env.DB, taskId);
+  const rows = await resultsForTask(env.DB, taskId, sampleOnly);
   if (asJson) return json({ ok: true, data: rows });
   return htmlResponse(taskPage(taskId, rows));
 }
 
-async function sampleComparison(env: Env): Promise<RunComparison | null> {
+async function sampleComparison(env: Env, sampleOnly: boolean): Promise<RunComparison | null> {
   try {
-    return await compareStored(env.DB, SAMPLE_BASELINE_ID, SAMPLE_CANDIDATE_ID);
+    return await compareStored(env.DB, SAMPLE_BASELINE_ID, SAMPLE_CANDIDATE_ID, sampleOnly);
   } catch (error) {
     if (error instanceof StoreError) return null;
     throw error;
   }
 }
 
-async function compareResponse(env: Env, url: URL, asJson: boolean): Promise<Response> {
+async function compareResponse(
+  env: Env,
+  url: URL,
+  asJson: boolean,
+  sampleOnly: boolean,
+): Promise<Response> {
   let base = url.searchParams.get("base");
   let candidate = url.searchParams.get("candidate");
   if (!asJson && !base && !candidate) {
@@ -408,16 +450,42 @@ async function compareResponse(env: Env, url: URL, asJson: boolean): Promise<Res
         { ok: false, error: { code: "bad_query", message: "base and candidate are required" } },
         400,
       );
-    const runs = await listRuns(env.DB);
+    const runs = await listRuns(env.DB, sampleOnly);
     return htmlResponse(
-      comparePage({ runs, baseId: base, candidateId: candidate, comparison: null }),
+      comparePage({
+        runs,
+        baseId: base,
+        candidateId: candidate,
+        comparison: null,
+        sampleBoard: sampleOnly,
+      }),
     );
   }
   if (!RUN_ID.test(base) || !RUN_ID.test(candidate)) return badId("Run ids must be UUIDs", asJson);
-  const comparison = await compareStored(env.DB, base, candidate);
-  if (asJson) return json({ ok: true, data: comparison });
-  const runs = await listRuns(env.DB);
-  return htmlResponse(comparePage({ runs, baseId: base, candidateId: candidate, comparison }));
+  try {
+    const comparison = await compareStored(env.DB, base, candidate, sampleOnly);
+    if (asJson) return json({ ok: true, data: comparison });
+    const runs = await listRuns(env.DB, sampleOnly);
+    return htmlResponse(
+      comparePage({
+        runs,
+        baseId: base,
+        candidateId: candidate,
+        comparison,
+        sampleBoard: sampleOnly,
+      }),
+    );
+  } catch (error) {
+    if (error instanceof StoreError && error.message === SAMPLE_UNAVAILABLE) {
+      if (asJson)
+        return json(
+          { ok: false, error: { code: "unavailable", message: SAMPLE_UNAVAILABLE } },
+          503,
+        );
+      return htmlResponse(messagePage("Unavailable", SAMPLE_UNAVAILABLE, ""), 503);
+    }
+    throw error;
+  }
 }
 
 export default {
