@@ -24,7 +24,7 @@ pnpm db:setup
 pnpm dev:dashboard
 ```
 
-That applies migrations to local D1, including the mock sample. Do not point an untrusted agent at `--sandbox local`.
+That applies migrations to local D1, including the mock sample. The dashboard’s `pnpm --dir dashboard db:migrate` alias uses the same local-only guard without forcing confirmations. Use the reviewed config and real, unlinked local storage; neither command authorizes production. Do not point an untrusted agent at `--sandbox local`.
 
 ## Adding a task
 
@@ -55,7 +55,7 @@ Docker argv changes belong next to `dockerRunArgs` and its test. Do not add a sh
 
 Worker types come from `pnpm --dir dashboard types`, which runs `wrangler types --include-runtime false`. Bindings live in `dashboard/wrangler.jsonc`. The `UPLOAD_TOKEN` secret is declared in `dashboard/src/secrets.d.ts` because Wrangler does not put secrets in the generated env. Do not duplicate the D1 or rate-limit bindings by hand.
 
-Keep `database_id` as the nil UUID. `pnpm check:ids` enforces it. Real ids go in `dashboard/.d1-database-id` and `dashboard/.wrangler-deploy.jsonc`, both gitignored.
+Keep the top-level `database_id` as the nil UUID and the preview binding unchanged. `pnpm check:ids` enforces them. The historical remote setup, ID selection and deploy-config generation are blocked; gitignored cached IDs or configs do not authorize a release. `pnpm release:preflight` is an offline input check, not permission to deploy. Prepare production migrations, resource identities and trigger changes in a separate reviewed release.
 
 HTML goes through the `html` tagged template so interpolated values are escaped. If you add a page, render the honesty constants from `@evalbench/core` rather than a new sentence that could be shorter than the truth.
 

@@ -165,12 +165,16 @@ In sample mode, `POST /api/runs` is rejected before the request body is read or 
 - The local sandbox is opt-in and prints a warning. It is not isolation. Docker is the default isolated path a contributor can run: no network, 512 MB, one CPU, 128 processes, all capabilities dropped, read-only root, a tmpfs on `/tmp`, and the workspace mounted for the host user.
 - No bundled model prices. A wrong price is worse than a null cost.
 - The sample is produced by `pnpm sample` and committed as JSONL plus a D1 migration. The dashboard does not write on GET.
-- The production `database_id` in git is the nil UUID. `scripts/setup-d1.sh` writes the real id into an untracked deploy config. The `preview` environment pins the existing `evalbench` database.
+- The production `database_id` in git is the nil UUID. The `preview` environment pins the existing `evalbench` database. The config comment describes the historical deploy setup, which is now blocked.
 - Public evidence stays bounded to the two mock seeds. Private uploads remain a separate path. No database migration or production cleanup is part of this change.
 
 ## Deploy
 
-Workers Builds publishes main. The Worker named `evalbench` serves `evalbench.codebyben.dev`. Do not merge, deploy or publish from this change unless the repository owner later requests that exact action after reviewing proof.
+Workers Builds publishes main. The Worker named `evalbench` serves `evalbench.codebyben.dev`. A documentation-only merge can still trigger the hosted build. **Production is on hold.** The historical build command sets `EVALBENCH_D1_REMOTE=1`; setup now refuses it, even with cached deploy artifacts or credentials. The legacy D1 ID selector and deploy-config writer also stop. Use `pnpm db:setup` only for local development.
+
+Both `pnpm db:setup` (noninteractive) and `pnpm --dir dashboard db:migrate` (interactive) use the reviewed `dashboard/wrangler.jsonc` and the existing default local persistence root `dashboard/.wrangler/state`. The guard refuses linked or nonregular config, SQL and D1 storage paths and observed directory or migration changes. It inspects only D1 path metadata, never SQLite contents or other Wrangler products’ state. Stable new local SQL can be exercised here, but the production preflight remains frozen. These checks are not a sandbox against hostile concurrent changes; use an isolated checkout. Direct manual Wrangler commands bypass them.
+
+Run `pnpm release:preflight` for an offline comparison of the reviewed Worker configuration, migration files and dependency lock. It does not contact Cloudflare or approve a deployment. Missing, ambiguous or unverified production identities and migration-ledger state require a separate reviewed existing-resource gate, not a setup fallback. Before any production merge, verify the existing account, Worker, route, D1 database and migration ledger, obtain explicit authorization, and review the external production trigger. Direct Wrangler commands bypass this repository check. Keep production config and migrations unchanged until that separate review.
 
 The custom domain route requires the `codebyben.dev` zone on that account. `https://evalbench.codebyben.dev` currently serves the board.
 
@@ -188,13 +192,7 @@ Resources: Worker `evalbench`, D1 database `evalbench`, rate-limit namespaces `1
 
 The Wrangler environment `preview` publishes Worker `evalbench-preview` on `workers.dev`. It has no route and no custom domain. Its `DB` binding is the existing D1 database `evalbench` (`071e8735-bec3-4177-ba18-1a698db64220`). Preview stays in sample mode.
 
-Seed that database with the scripted sample. The migration is idempotent (`INSERT OR IGNORE`), and Wrangler applies each migration once:
-
-```bash
-pnpm --dir dashboard exec wrangler d1 migrations apply evalbench --remote --env preview
-```
-
-After that seed, the comparison view is `/compare?base=11111111-1111-4111-8111-111111111111&candidate=22222222-2222-4222-8222-222222222222`.
+Remote preview migrations are not part of setup or testing. The preview binding is an existing database; do not infer that it is isolated or that its migration ledger is current. The seeded comparison view is `/compare?base=11111111-1111-4111-8111-111111111111&candidate=22222222-2222-4222-8222-222222222222`.
 
 Check the bundle without deploying:
 

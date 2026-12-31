@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "types": "wrangler types --include-runtime false",
-    "db:migrate": "wrangler d1 migrations apply evalbench --local",
+    "db:migrate": "node ../scripts/setup-local-d1.mjs --interactive-local",
     "check": "wrangler deploy --dry-run"
   },
   "dependencies": {

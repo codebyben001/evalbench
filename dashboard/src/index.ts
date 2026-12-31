@@ -218,18 +218,10 @@ async function dispatch(request: Request, env: Env): Promise<Response> {
       return json({ ok: false, error: { code: "store", message: error.message } }, error.status);
     }
     if (missingTable(error)) {
-      const message =
-        "D1 has no evalbench tables. Run scripts/setup-d1.sh so the migrations, including the sample run, are applied.";
+      const message = "Board data is temporarily unavailable. Please try again later.";
       if (path.startsWith("/api/"))
         return json({ ok: false, error: { code: "unmigrated", message } }, 503);
-      return htmlResponse(
-        messagePage(
-          "Database not ready",
-          message,
-          "The sample run is inserted by migration 0002_sample.sql.",
-        ),
-        503,
-      );
+      return htmlResponse(messagePage("Database not ready", message, ""), 503);
     }
     console.error(
       JSON.stringify({
