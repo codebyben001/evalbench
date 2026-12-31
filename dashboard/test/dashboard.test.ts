@@ -710,7 +710,20 @@ describe("database setup", () => {
     ]);
     const down = await SELF.fetch("https://evalbench.test/");
     expect(down.status).toBe(503);
-    expect(await down.text()).toContain("Database not ready");
+    const unavailable = await down.text();
+    expect(unavailable).toContain("Database not ready");
+    expect(unavailable).toContain("Board data is temporarily unavailable. Please try again later.");
+    expect(unavailable).not.toContain("setup-d1.sh");
+    expect(unavailable).not.toContain("0002_sample.sql");
+    const apiDown = await SELF.fetch("https://evalbench.test/api/runs");
+    expect(apiDown.status).toBe(503);
+    expect(await apiDown.json()).toEqual({
+      ok: false,
+      error: {
+        code: "unmigrated",
+        message: "Board data is temporarily unavailable. Please try again later.",
+      },
+    });
     await applyD1Migrations(db, bindings().TEST_MIGRATIONS);
     const up = await SELF.fetch("https://evalbench.test/");
     expect(up.status).toBe(200);

@@ -25,6 +25,7 @@
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "check:ids": "node scripts/check-no-hardcoded-ids.mjs",
     "db:setup": "bash scripts/setup-d1.sh",
+    "release:preflight": "node scripts/release-preflight.mjs",
     "dev:dashboard": "pnpm --dir dashboard dev"
   },
   "devDependencies": {
