@@ -214,14 +214,13 @@ describe("cli", () => {
         testsFailed: 1,
         composite: 0.5,
       });
-      expect(result?.cases).toEqual([
-        { name: "executed", passed: true },
-        {
-          name: "hidden test completion",
-          passed: false,
-          error: expect.stringMatching(/TAP summary/),
-        },
-      ]);
+      expect(result?.cases).toHaveLength(2);
+      expect(result?.cases[0]).toEqual({ name: "executed", passed: true });
+      expect(result?.cases[1]).toMatchObject({
+        name: "hidden test completion",
+        passed: false,
+      });
+      expect(result?.cases[1]?.error).toMatch(/TAP summary/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

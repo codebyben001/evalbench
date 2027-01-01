@@ -270,14 +270,14 @@ not ok 2 - fails
       expect(result.truncated).toBe(true);
       expect(result.exitCode).not.toBe(0);
       expect(result.stdout).not.toContain("# duration_ms ");
-      expect(parseTap(result.stdout).cases).toEqual([
-        { name: "executed", passed: true },
-        {
-          name: "hidden test completion",
-          passed: false,
-          error: expect.stringMatching(/TAP summary/),
-        },
-      ]);
+      const cases = parseTap(result.stdout).cases;
+      expect(cases).toHaveLength(2);
+      expect(cases[0]).toEqual({ name: "executed", passed: true });
+      expect(cases[1]).toMatchObject({
+        name: "hidden test completion",
+        passed: false,
+      });
+      expect(cases[1]?.error).toMatch(/TAP summary/);
     } finally {
       await sandbox.dispose();
     }
