@@ -214,6 +214,12 @@ async function runCommand(argv: string[]): Promise<void> {
   } else {
     process.stdout.write(text);
   }
+  const errorAttempts = payload.results.filter((result) => result.error !== null).length;
+  if (errorAttempts > 0) {
+    process.stderr.write(
+      `${errorAttempts} of ${payload.results.length} task attempts reported errors; scores use recorded test cases, not proof of full completion. See result.error in JSONL.\n`,
+    );
+  }
 }
 
 async function uploadCommand(argv: string[]): Promise<void> {

@@ -202,8 +202,8 @@ const runHead = html`<tr>
   <th>When</th>
   <th>Agent</th>
   <th>Source</th>
-  <th>Passed</th>
-  <th>Pass rate</th>
+  <th>Passed tasks</th>
+  <th>Mean test pass rate</th>
   <th>Composite</th>
   <th>Agent time</th>
   <th>Cost</th>
@@ -382,7 +382,7 @@ export function runPage(run: RunRecord, results: ResultRecord[]): string {
     ${badges(run)} ${notices(run)}
     <section class="stats">
       <div class="stat"><span>Passed tasks</span><b>${run.passed_count}/${run.task_count}</b></div>
-      <div class="stat"><span>Mean pass rate</span><b>${percent(run.mean_pass_rate)}</b></div>
+      <div class="stat"><span>Mean test pass rate</span><b>${percent(run.mean_pass_rate)}</b></div>
       <div class="stat"><span>Mean composite</span><b>${percent(run.mean_composite)}</b></div>
       <div class="stat"><span>Agent time</span><b>${duration(run.total_latency_ms)}</b></div>
     </section>

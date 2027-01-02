@@ -85,6 +85,9 @@ export async function runLoadedTask(options: {
     );
     let report = parseTap(tested.stdout);
     if (tested.timedOut) errors.push("hidden tests timed out");
+    // A best-effort recorded-case score is still useful, but a truncated
+    // process report must not imply that all hidden tests were observed.
+    if (tested.truncated) errors.push("hidden test output truncated; score uses recorded cases");
     if (report.cases.length === 0) {
       report = {
         cases: [
