@@ -8,6 +8,7 @@ import { joinUrl } from "../src/http.js";
 import { redact } from "../src/redact.js";
 import { assertDockerImage, dockerRunArgs } from "../src/sandbox/docker.js";
 import { createLocalSandbox } from "../src/sandbox/local.js";
+import { OUTPUT_CAP } from "../src/sandbox/types.js";
 import { SandboxPathError, resolveInside } from "../src/sandbox/paths.js";
 import { parseTap } from "../src/tap.js";
 
@@ -139,6 +140,147 @@ not ok 2 - fails
       ["fails", false, "1 !== 2"],
     ]);
     expect(report.summary).toEqual({ pass: 1, fail: 1 });
+  });
+
+  it.each(["", "not TAP", "ok invalid - no valid test number"])(
+    "does not invent a passing case from missing or malformed TAP (%s)",
+    (output) => {
+      expect(parseTap(output)).toEqual({ cases: [], summary: null });
+    },
+  );
+
+  it.each([
+    "ok 1 - case without summary",
+    "ok 1 - case with malformed summary\n# pass 1\n# fail unknown",
+    "ok 1 - case with no observed passes\n# pass 0\n# fail 0",
+    "ok 1 - case with unreported failure\n# pass 1\n# fail 1",
+  ])("holds incomplete TAP even if every parsed case was ok (%s)", (output) => {
+    const report = parseTap(output);
+    expect(report.cases.some((item) => !item.passed && /TAP summary/.test(item.error ?? ""))).toBe(
+      true,
+    );
+  });
+
+  const validPassingTap = [
+    "TAP version 13",
+    "# Subtest: one",
+    "ok 1 - one",
+    "  ---",
+    "  duration_ms: 0.1",
+    "  type: 'test'",
+    "  ...",
+    "1..1",
+    "# tests 1",
+    "# suites 0",
+    "# pass 1",
+    "# fail 0",
+    "# cancelled 0",
+    "# skipped 0",
+    "# todo 0",
+    "# duration_ms 1.2",
+    "",
+  ].join("\n");
+
+  it("accepts a complete Node TAP footer and matching case/plan", () => {
+    expect(parseTap(validPassingTap)).toEqual({
+      cases: [{ name: "one", passed: true }],
+      summary: { pass: 1, fail: 0 },
+    });
+  });
+
+  it.each([
+    ["missing TAP version", validPassingTap.replace("TAP version 13\n", "")],
+    ["wrong TAP version", validPassingTap.replace("TAP version 13", "TAP version 12")],
+    [
+      "duplicated TAP version",
+      validPassingTap.replace("TAP version 13", "TAP version 13\nTAP version 13"),
+    ],
+    [
+      "nested duplicate TAP version",
+      validPassingTap.replace("# Subtest: one", "    TAP version 13\n# Subtest: one"),
+    ],
+    ["root bailout", validPassingTap.replace("1..1", "Bail out! stopped\n1..1")],
+    [
+      "nested bailout",
+      validPassingTap
+        .replace(
+          "# Subtest: one",
+          "# Subtest: one\n    ok 1 - nested\n      ---\n      type: 'test'\n      ...\n    Bail out! stopped\n    1..1",
+        )
+        .replace("# tests 1", "# tests 2")
+        .replace("# pass 1", "# pass 2"),
+    ],
+    [
+      "two root cases but one pass",
+      validPassingTap.replace("1..1", "ok 2 - two\n  ---\n  type: 'test'\n  ...\n1..2"),
+    ],
+    ["duplicate failed count", validPassingTap.replace("# fail 0", "# fail 1\n# fail 0")],
+    ["malformed skipped", validPassingTap.replace("# skipped 0", "# skipped ???")],
+    ["absent skipped and todo", validPassingTap.replace("# skipped 0\n# todo 0\n", "")],
+    ["missing cancelled", validPassingTap.replace("# cancelled 0\n", "")],
+    [
+      "plan and total exceed root records",
+      validPassingTap.replace("1..1", "1..2").replace("# tests 1", "# tests 2"),
+    ],
+    [
+      "valid fail followed by malformed fail",
+      validPassingTap.replace("# fail 0", "# fail 0\n# fail unknown"),
+    ],
+    ["missing duration", validPassingTap.replace("# duration_ms 1.2\n", "")],
+    ["non-sequential root id", validPassingTap.replace("ok 1 - one", "ok 2 - one")],
+    ["forged suite counter", validPassingTap.replace("# suites 0", "# suites 1")],
+    ["truncated final duration line", validPassingTap.trimEnd()],
+    [
+      "nested row without nested plan",
+      validPassingTap
+        .replace(
+          "# Subtest: one",
+          "# Subtest: one\n    ok 1 - nested\n      ---\n      type: 'test'\n      ...",
+        )
+        .replace("# tests 1", "# tests 2")
+        .replace("# pass 1", "# pass 2"),
+    ],
+  ] as const)("does not pass contradictory Node TAP (%s)", (_label, output) => {
+    const report = parseTap(output);
+    expect(report.cases.some((item) => !item.passed && /TAP summary/.test(item.error ?? ""))).toBe(
+      true,
+    );
+  });
+
+  it("preserves already-failed case scores when a report contains a bailout", () => {
+    const report = parseTap(
+      "not ok 1 - failed\n  ---\n  error: assertion failed\n  ...\nBail out! stopped\n# pass 0\n# fail 1\n",
+    );
+    expect(report.cases).toEqual([{ name: "failed", passed: false, error: "assertion failed" }]);
+  });
+
+  it("observes the actual stdout cap and absence of an authoritative footer", async () => {
+    const sandbox = await createLocalSandbox();
+    try {
+      await sandbox.writeFile(
+        "noisy.test.mjs",
+        "import { test } from 'node:test';\ntest('executed', () => {});\ntest('noisy', async () => { await new Promise(resolve => setTimeout(resolve, 200)); console.log('x'.repeat(70_000)); });\n",
+      );
+      const result = await sandbox.exec(
+        ["node", "--test", "--test-reporter=tap", "noisy.test.mjs"],
+        10_000,
+      );
+      expect(OUTPUT_CAP).toBe(64_000);
+      expect(result.stdout.length).toBe(OUTPUT_CAP);
+      expect(result.truncated).toBe(true);
+      expect(result.exitCode).not.toBe(0);
+      expect(result.stdout).not.toContain("# duration_ms ");
+      const cases = parseTap(result.stdout).cases;
+      expect(cases).toHaveLength(2);
+      expect(cases[0]).toEqual({ name: "executed", passed: true });
+      expect(cases[1]).toMatchObject({
+        name: "hidden test completion",
+        passed: false,
+      });
+      expect(cases[1]?.error).toMatch(/TAP summary/);
+    } finally {
+      await sandbox.dispose();
+    }
   });
 
   it("strips secrets from adapter errors", () => {

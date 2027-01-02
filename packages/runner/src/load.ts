@@ -47,11 +47,21 @@ async function isDir(candidate: string): Promise<boolean> {
   }
 }
 
+function assertUniqueTaskIds(ids: readonly string[], source: string): void {
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) throw new Error(`duplicate task id ${id} in ${source}`);
+    seen.add(id);
+  }
+}
+
 export async function loadSuite(tasksRoot: string, only?: readonly string[]): Promise<LoadedSuite> {
   const root = await realpath(tasksRoot);
   const suiteJson = JSON.parse(await readFile(path.join(root, "suite.json"), "utf8")) as unknown;
   const suite = suiteSchema.parse(suiteJson);
+  assertUniqueTaskIds(suite.tasks, `suite ${suite.id}`);
   const selected = only && only.length > 0 ? only : suite.tasks;
+  assertUniqueTaskIds(selected, "task selection");
   for (const id of selected) {
     if (!suite.tasks.includes(id)) throw new Error(`task ${id} is not in suite ${suite.id}`);
   }
